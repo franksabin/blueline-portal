@@ -256,6 +256,11 @@
   .dl dt { color: var(--muted); }
   .dl dd { color: var(--text); }
   .cmp-signoff { font-size: var(--fs-sm); color: var(--muted); }
+  .cmp-solo { display: block; margin: 4px auto 0; font-size: var(--fs-sm); color: var(--muted);
+    background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .cmp-solo:hover { color: inherit; }
+  .cmp-solo.pending { opacity: .5; pointer-events: none; }
+  .cmp-solo-flag { margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); }
 
   .cmp-hint { font-size: var(--fs-xs); color: var(--muted); margin: 2px 0 0; }
 
@@ -299,8 +304,10 @@
       <div>
         <h1>Compliance</h1>
         <p class="sub">The firm's compliance calendar. Work flows owner → reviewer → complete: both tick
-        their box to sign off, then the item is closed with the Complete button. Nothing is signed off by
-        one person alone. Items with no reviewer need only the owner's sign-off before completing.</p>
+        their box to sign off, then the item is closed with the Complete button. Items with no reviewer need
+        only the owner's sign-off. Only Frank or Jenn can sign off, and either of them can tick either box on
+        any item. Either can also close an item alone with “Complete alone”, which requires a reason and
+        marks the item as completed without a second review.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
@@ -1041,13 +1048,18 @@
   function statusCell(it) {
     if (isClosed(it)) {
       return `<button type="button" class="badge badge-green cmp-reopen btn-link" data-id="${escapeHtml(it.id)}"
-                title="Completed ${escapeHtml(fmtDay(it.completedAt))} — click to reopen">COMPLETE</button>`;
+                title="Completed ${escapeHtml(fmtDay(it.completedAt))}${it.singleSignoff ? ' with a single sign-off' : ''} — click to reopen">COMPLETE</button>`
+        + (it.singleSignoff ? '<div class="cmp-solo-flag" title="Completed without a second review">Single sign-off</div>' : '');
     }
     if (it.signedOff) {
       return `<button type="button" class="btn btn-primary btn-small cmp-complete" data-id="${escapeHtml(it.id)}"
                 title="Both sign-offs are in — close this item">Complete</button>`;
     }
-    return '<span class="badge badge-amber">OPEN</span>';
+    // Frank or Jenn closing alone. The server enforces who may do this and
+    // requires a reason; the button is just the way in.
+    return `<span class="badge badge-amber">OPEN</span>
+      <button type="button" class="btn-link cmp-solo" data-id="${escapeHtml(it.id)}"
+              title="Close without the other person's sign-off (reason required)">Complete alone</button>`;
   }
 
   // Restrained, and never the only signal: the area name is always spelled out
@@ -1132,6 +1144,9 @@
     list.querySelectorAll('.cmp-complete').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); setComplete(b, true); })
     );
+    list.querySelectorAll('.cmp-solo').forEach((b) =>
+      b.addEventListener('click', (e) => { e.stopPropagation(); completeAlone(b); })
+    );
     list.querySelectorAll('.cmp-reopen').forEach((b) =>
       b.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1158,6 +1173,34 @@
       });
       // Patch in place: completing no longer creates any other row, so there is
       // nothing a full reload would pick up that this doesn't.
+      Object.assign(it, res.item);
+      render();
+    } catch (err) {
+      btn.classList.remove('pending');
+      setStatus(`Could not save: ${err.message}`);
+    }
+  }
+
+  // Single sign-off close. Asks for the reason up front; the server refuses
+  // anyone but Frank or Jenn, or a reason that's too short.
+  async function completeAlone(btn) {
+    const it = allItems.find((x) => x.id === btn.dataset.id);
+    if (!it || btn.classList.contains('pending')) return;
+    const reason = prompt(
+      `Complete “${it.item}” without a second sign-off?\n\n`
+      + 'This is recorded as a single sign-off in the record, the export and the audit log. '
+      + 'Briefly, why is a second review not needed?');
+    if (reason === null) return;
+    if (reason.trim().length < 10) {
+      setStatus('Not completed: give a reason of at least 10 characters.');
+      return;
+    }
+    btn.classList.add('pending');
+    try {
+      const res = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
+        method: 'POST',
+        body: JSON.stringify({ complete: true, singleSignoff: true, singleSignoffReason: reason.trim() }),
+      });
       Object.assign(it, res.item);
       render();
     } catch (err) {
@@ -1348,7 +1391,8 @@
     // export is the full record, not a screenshot of the columns on screen.
     const cols = ['Item', 'What to do', 'Due date', 'Frequency', 'Frequency detail',
       'Compliance area', 'Source', 'Requirement', 'Owner', 'Owner signed off',
-      'Reviewer', 'Reviewer signed off', 'Status', 'Completed', 'Waiting on', 'Notes'];
+      'Reviewer', 'Reviewer signed off', 'Status', 'Completed', 'Waiting on', 'Notes',
+      'Single sign-off', 'Single sign-off by', 'Single sign-off reason'];
     // RFC 4180 quoting — "What to do" and Notes are free text and routinely
     // contain commas and line breaks, which would otherwise break the columns.
     const cell = (v) => {
@@ -1370,6 +1414,9 @@
         it.completedAt || '',
         it.waitingOn || (isClosed(it) ? '' : (it.awaiting || '')),
         it.notes,
+        it.singleSignoff ? 'Yes' : '',
+        it.singleSignoff ? (it.singleSignoffBy || '') : '',
+        it.singleSignoff ? (it.singleSignoffReason || '') : '',
       ].map(cell).join(','));
     });
     // BOM + CRLF so Excel opens it as UTF-8 instead of mangling characters.
@@ -1593,7 +1640,11 @@
         + (it.reviewerRequired
             ? line('Reviewer signed off', it.reviewerCompleted, it.reviewerCompletedBy)
             : '<dt>Reviewer signed off</dt><dd><span class="cmp-signoff">No reviewer — owner sign-off is enough</span></dd>')
-        + line('Completed', it.completedAt, it.completedBy);
+        + line('Completed', it.completedAt, it.completedBy)
+        + (it.singleSignoff
+            ? `<dt>Single sign-off</dt><dd>Completed without a second review by ${escapeHtml(it.singleSignoffBy || it.completedBy || '')}`
+              + `<br><span class="cmp-signoff">Reason: ${escapeHtml(it.singleSignoffReason || '')}</span></dd>`
+            : '');
     }
     document.getElementById('d-delete').classList.toggle('hidden', drawerMode === 'new');
     // Only offered for a repeating item — otherwise clearing a monthly item means
