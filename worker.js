@@ -4319,6 +4319,14 @@ function applyBestPracticeOwnership(item) {
   return changed;
 }
 
+// Owner has signed, a reviewer is required and hasn't, and it isn't closed.
+function complianceAwaitingReview(item) {
+  return !String(item.completedAt || '').trim()
+    && !!String(item.ownerCompleted || '').trim()
+    && complianceReviewerRequired(item)
+    && !String(item.reviewerCompleted || '').trim();
+}
+
 // Status keys off a stored completedAt rather than being derived purely from
 // the two check-offs. Ticking the last box used to close the item instantly,
 // which meant the sign-off gesture and the "this is finished" decision were
@@ -4435,7 +4443,9 @@ function complianceOutlookPayload(env, item) {
   const payload = outlookEventBody({
     // Prefixed so a compliance obligation is distinguishable from a meeting at a
     // glance in Outlook, where there is no other context to tell them apart.
-    title: `[Compliance] ${String(item.item || '').trim() || '(untitled)'}`,
+    // Retitled once the owner has signed and the item is waiting on review, so
+    // the reviewer can see at a glance in Outlook that it is now theirs.
+    title: `${complianceAwaitingReview(item) ? `[Compliance review — ${String(item.reviewer || '').trim()}]` : '[Compliance]'} ${String(item.item || '').trim() || '(untitled)'}`,
     description: lines.join('\n'),
     due: `${String(item.dueDate).trim()}T${COMPLIANCE_OUTLOOK_TIME}`,
   }, outlookTimeZone(env));
@@ -4766,7 +4776,8 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
   // Sign-offs and completion belong to the two compliance principals. Frank or
   // Jenn may tick either box or complete ANY item, whoever it is assigned to;
   // other admins can still view and edit item details but not sign anything off.
-  if ((fields.ownerCompleted !== undefined || fields.reviewerCompleted !== undefined || body.complete !== undefined)
+  if ((fields.ownerCompleted !== undefined || fields.reviewerCompleted !== undefined
+       || body.complete !== undefined || body.sendToReviewer !== undefined)
       && !complianceSoloApprover(adminEmail)) {
     return json({ error: 'Only Frank or Jenn can sign off or complete compliance items' }, 403, cors);
   }
@@ -4784,6 +4795,32 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
 
   // Explicit complete / reopen. Refused unless every required sign-off is in,
   // so the button can't be used to skip the review step it exists to protect.
+  // "Send to reviewer": the owner's step is done, so record the owner sign-off
+  // (if not already ticked) and hand the item to the reviewer. It then shows as
+  // "With <reviewer>" in the tracker, lands in their My Reviews queue, and the
+  // Outlook entry on both calendars is retitled as a review.
+  let sentToReviewer = false;
+  if (body.sendToReviewer) {
+    if (!complianceReviewerRequired(next)) {
+      return json({ error: 'This item has no reviewer — tick the owner box and complete it instead' }, 400, cors);
+    }
+    if (String(next.reviewerCompleted || '').trim()) {
+      return json({ error: 'The reviewer has already signed off this item' }, 400, cors);
+    }
+    if (!String(next.ownerCompleted || '').trim()) {
+      next.ownerCompleted = new Date().toISOString().slice(0, 10);
+      next.ownerCompletedBy = adminEmail;
+    }
+    next.sentToReviewerAt = new Date().toISOString();
+    next.sentToReviewerBy = adminEmail;
+    sentToReviewer = true;
+  }
+  // Withdrawing the owner sign-off takes the item back from the reviewer.
+  if (fields.ownerCompleted !== undefined && !fields.ownerCompleted) {
+    next.sentToReviewerAt = '';
+    next.sentToReviewerBy = '';
+  }
+
   let soloClosed = false;
   if (body.complete !== undefined) {
     if (body.complete) {
@@ -4854,6 +4891,11 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
   Object.assign(next, (await syncComplianceToOutlook(env, next)).fields || {});
 
   await saveComplianceItems(env, items);
+  if (sentToReviewer) {
+    await logAudit(env, adminEmail, 'compliance-sent-to-reviewer', {
+      id: next.id, item: next.item, dueDate: next.dueDate, reviewer: next.reviewer,
+    });
+  }
   if (soloClosed) {
     await logAudit(env, adminEmail, 'compliance-single-signoff', {
       id: next.id, item: next.item, dueDate: next.dueDate, reason: next.singleSignoffReason,
