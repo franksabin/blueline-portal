@@ -77,6 +77,7 @@ with its own pair of sign-offs (`worker.js:4184-4196`).
 | Two-party sign-off | Owner and reviewer are separate fields per row |
 | Single sign-off exception | Frank or Jenn can close an item without the other's tick (`complete: true, singleSignoff: true`). Requires a reason of 10+ characters; stamps only the approver's own box; sets `singleSignoff`, `singleSignoffBy`, `singleSignoffReason`; writes a `compliance-single-signoff` audit entry; shown in the drawer, the CSV export and the SharePoint mirror's Notes. Reopening clears it. Anyone else gets 403. |
 | Who can sign off | Only Frank and Jenn (`COMPLIANCE_SOLO_APPROVERS`) can tick either box, complete, or single-sign-off — on any item, regardless of who is named owner/reviewer. Other admins can view and edit item details only. |
+| Best practice = Frank alone | Open `Best practice` items are forced to owner `Frank`, reviewer `N/A` (`applyBestPracticeOwnership`) on read, create, update, import and seed, so they close on Frank's sign-off. Completed items keep the owner/reviewer they were signed off under. |
 | Area backfill | `COMPLIANCE_AREA_BY_ITEM` maps lowercased item name -> area, used **only** to backfill records written before `complianceArea` existed. New items carry their own. |
 | Area is stored, not derived | Explicit requirement that areas are not recomputed from keywords on every page load (`scripts/add-compliance-area.js`) |
 | Classification is by item **name**, not id | A recurring obligation appears as several dated rows sharing a name; all must land in the same area |
