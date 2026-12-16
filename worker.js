@@ -4305,6 +4305,20 @@ function complianceSoloApprover(email) {
   return COMPLIANCE_SOLO_APPROVERS[String(email || '').trim().toLowerCase()] || '';
 }
 
+// Best-practice items belong to Frank alone: Frank owns them and there is no
+// reviewer, so they close on his sign-off. Applied to OPEN items only — a
+// completed item keeps the owner/reviewer it was actually signed off under,
+// because rewriting who reviewed past work would falsify the record.
+// Mutates `item`; returns true if anything changed.
+function applyBestPracticeOwnership(item) {
+  if (String(item.requirement || '').trim() !== 'Best practice') return false;
+  if (String(item.completedAt || '').trim()) return false;
+  let changed = false;
+  if (String(item.owner || '').trim() !== 'Frank') { item.owner = 'Frank'; changed = true; }
+  if (String(item.reviewer || '').trim() !== 'N/A') { item.reviewer = 'N/A'; changed = true; }
+  return changed;
+}
+
 // Status keys off a stored completedAt rather than being derived purely from
 // the two check-offs. Ticking the last box used to close the item instantly,
 // which meant the sign-off gesture and the "this is finished" decision were
@@ -4548,6 +4562,7 @@ function migrateComplianceItems(items) {
     ['owner', 'reviewer'].forEach((k) => {
       if (String(next[k] || '').trim() === 'Jenn') { next[k] = 'Jennifer'; changed = true; }
     });
+    if (applyBestPracticeOwnership(next)) changed = true;
     return next;
   });
   return { items: migrated, changed };
@@ -4577,6 +4592,7 @@ async function getComplianceItems(env) {
     createdBy: 'seed',
     updatedAt: null,
   }));
+  seeded.forEach(applyBestPracticeOwnership);
   await saveComplianceItems(env, seeded);
   return seeded;
 }
@@ -4716,6 +4732,7 @@ async function handleAdminComplianceCreate(request, env, cors) {
     createdBy: adminEmail,
     updatedAt: null,
   };
+  applyBestPracticeOwnership(base);
   items.push(base);
 
   // Best-effort disaster-recovery mirror — see pushComplianceToSharePoint.
@@ -4755,6 +4772,7 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
   }
 
   const next = { ...items[idx], ...fields, updatedAt: new Date().toISOString() };
+  applyBestPracticeOwnership(next);
   // Stamp who ticked each box, and clear the stamp when a box is unticked, so
   // the details view can always answer "who signed this off?".
   if (fields.ownerCompleted !== undefined) {
@@ -5031,6 +5049,7 @@ async function handleAdminComplianceImport(request, env, cors) {
       updatedAt: null,
     };
   });
+  created.forEach(applyBestPracticeOwnership);
 
   const next = [...otherWorkspaces, ...kept, ...created];
   await saveComplianceItems(env, next);
