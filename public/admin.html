@@ -86,6 +86,9 @@
       <form id="mfa-form" class="form">
         <label for="mfa-code">6-digit code</label>
         <input type="text" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456" required />
+        <label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin-top:var(--sp-2);">
+          <input type="checkbox" id="mfa-remember" /> Remember this device for 30 days
+        </label>
         <p class="form-error" id="mfa-error"></p>
         <button type="submit" class="btn btn-primary">Verify</button>
         <button type="button" class="btn btn-ghost btn-small" id="mfa-cancel-btn">Cancel</button>
@@ -138,6 +141,21 @@
       }
     })();
 
+    // Remembered-device tokens, one per admin email, kept in this browser only.
+    // Signing out does not clear them — that's the point. The server still asks
+    // for the password every time; the token only replaces the 6-digit code.
+    const TRUSTED_DEVICE_KEY = 'blueline_admin_trusted_devices';
+    function trustedDevices() {
+      try { return JSON.parse(localStorage.getItem(TRUSTED_DEVICE_KEY) || '{}') || {}; } catch { return {}; }
+    }
+    function setTrustedDevice(email, token) {
+      try {
+        const all = trustedDevices();
+        if (token) all[email] = token; else delete all[email];
+        localStorage.setItem(TRUSTED_DEVICE_KEY, JSON.stringify(all));
+      } catch { /* storage unavailable: just ask for the code next time */ }
+    }
+
     function showCard(id) {
       ['token-card', 'mfa-card', 'mfa-enroll-card'].forEach((c) =>
         document.getElementById(c).classList.toggle('hidden', c !== id)
@@ -163,11 +181,14 @@
           body: JSON.stringify({
             email: document.getElementById('admin-email').value.trim(),
             password: document.getElementById('admin-password').value,
+            deviceToken: trustedDevices()[document.getElementById('admin-email').value.trim().toLowerCase()] || undefined,
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Sign in failed');
         document.getElementById('admin-password').value = '';
+        if (data.status === 'ok') { completeSession(data); return; }
+        if (data.deviceRejected) setTrustedDevice(document.getElementById('admin-email').value.trim().toLowerCase(), null);
         mfaPendingToken = data.pendingToken;
         if (data.status === 'enroll') {
           await beginEnrollment();
@@ -191,10 +212,15 @@
         const res = await fetch('/api/admin/mfa/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pendingToken: mfaPendingToken, code: document.getElementById('mfa-code').value }),
+          body: JSON.stringify({
+            pendingToken: mfaPendingToken,
+            code: document.getElementById('mfa-code').value,
+            rememberDevice: document.getElementById('mfa-remember').checked,
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Verification failed');
+        if (data.deviceToken) setTrustedDevice(data.email, data.deviceToken);
         completeSession(data);
       } catch (err) {
         errEl.textContent = err.message;
