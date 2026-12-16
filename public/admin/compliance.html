@@ -147,11 +147,11 @@
   .cmp-row.signed .cmp-title { text-decoration: line-through; }
   /* Sent to the reviewer, seen by the OWNER: their part is done, so the row
      steps back. Seen by the REVIEWER: it is theirs now, so it stands out. */
-  .cmp-row.handed-off { opacity: .55; }
-  .cmp-row.handed-off:hover { opacity: .85; }
+  .cmp-row.handed-off { box-shadow: inset 4px 0 0 var(--navy); }
   .cmp-row.review-me { box-shadow: inset 4px 0 0 var(--red); background: var(--red-bg); }
   .cmp-row.review-me .cmp-title { color: var(--text); }
-  .cmp-done-badge { display: inline-block; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-semibold); }
+  .cmp-with-badge { background: var(--navy); color: #fff; font-weight: 700; }
+  .cmp-with-sub { display: block; margin-top: 3px; font-size: var(--fs-sm); color: var(--muted); }
   .cmp-review-badge { background: var(--red); color: #fff; font-weight: 700; }
   .cmp-review {
     border: 2px solid var(--red); background: var(--red-bg); border-radius: var(--radius, 8px);
@@ -1146,9 +1146,11 @@
           <div style="margin-top:4px;"><button type="button" class="btn btn-primary btn-small cmp-review-signoff" data-id="${escapeHtml(it.id)}"
             title="Tick your reviewer sign-off">Sign off review</button></div>`;
       }
-      // The owner sees it as done on their side.
+      // The owner sees plainly that it is now with the reviewer, and since when.
       if (String(it.owner || '').trim() === who) {
-        return `<span class="cmp-done-badge" title="You signed and sent this to ${escapeHtml(it.reviewer)}">✓ Sent to ${escapeHtml(it.reviewer)}</span>`;
+        const sent = it.sentToReviewerAt ? fmtDay(String(it.sentToReviewerAt).slice(0, 10)).replace(/,\s*\d{4}$/, '') : '';
+        return `<span class="badge cmp-with-badge" title="You signed and sent this to ${escapeHtml(it.reviewer)}">WITH ${escapeHtml(String(it.reviewer || '').toUpperCase())}</span>
+          <span class="cmp-with-sub">Sent${sent ? ` ${escapeHtml(sent)}` : ''}</span>`;
       }
       return `<span class="badge badge-navy" title="Waiting on ${escapeHtml(it.reviewer)}'s review">WITH ${escapeHtml(String(it.reviewer || '').toUpperCase())}</span>${solo}`;
     }
