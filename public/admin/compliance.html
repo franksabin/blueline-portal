@@ -260,6 +260,7 @@
     background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
   .cmp-solo:hover { color: inherit; }
   .cmp-solo.pending { opacity: .5; pointer-events: none; }
+  .cmp-send.pending { opacity: .5; pointer-events: none; }
   .cmp-solo-flag { margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); }
 
   .cmp-hint { font-size: var(--fs-xs); color: var(--muted); margin: 2px 0 0; }
@@ -308,7 +309,7 @@
         only the owner's sign-off. Only Frank or Jenn can sign off, and either of them can tick either box on
         any item. Either can also close an item alone with “Complete alone”, which requires a reason and
         marks the item as completed without a second review. Best-practice items belong to Frank alone and
-        close on his sign-off.</p>
+        close on his sign-off. “Send to …” signs off the owner's part and hands the item to the reviewer.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
@@ -1057,10 +1058,23 @@
                 title="Both sign-offs are in — close this item">Complete</button>`;
     }
     // Frank or Jenn closing alone. The server enforces who may do this and
-    // requires a reason; the button is just the way in.
-    return `<span class="badge badge-amber">OPEN</span>
-      <button type="button" class="btn-link cmp-solo" data-id="${escapeHtml(it.id)}"
-              title="Close without the other person's sign-off (reason required)">Complete alone</button>`;
+    // requires a reason; the link is just the way in. Not offered on items
+    // with no reviewer — those already close on the owner's sign-off.
+    const solo = it.reviewerRequired
+      ? `<button type="button" class="btn-link cmp-solo" data-id="${escapeHtml(it.id)}"
+              title="Close without the other person's sign-off (reason required)">Complete alone</button>`
+      : '';
+    // Owner has signed: the item now sits with the reviewer.
+    if (it.reviewerRequired && it.ownerCompleted && !it.reviewerCompleted) {
+      return `<span class="badge badge-navy" title="Waiting on ${escapeHtml(it.reviewer)}'s review">WITH ${escapeHtml(String(it.reviewer || '').toUpperCase())}</span>${solo}`;
+    }
+    // Owner's turn: offer to hand it to the reviewer, which also records the
+    // owner sign-off.
+    const send = it.reviewerRequired
+      ? `<button type="button" class="btn btn-ghost btn-small cmp-send" data-id="${escapeHtml(it.id)}"
+              title="Sign off as owner and send to ${escapeHtml(it.reviewer)} for review">Send to ${escapeHtml(it.reviewer)}</button>`
+      : '';
+    return `<span class="badge badge-amber">OPEN</span>${send ? `<div style="margin-top:4px;">${send}</div>` : ''}${solo}`;
   }
 
   // Restrained, and never the only signal: the area name is always spelled out
@@ -1145,6 +1159,9 @@
     list.querySelectorAll('.cmp-complete').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); setComplete(b, true); })
     );
+    list.querySelectorAll('.cmp-send').forEach((b) =>
+      b.addEventListener('click', (e) => { e.stopPropagation(); sendToReviewer(b); })
+    );
     list.querySelectorAll('.cmp-solo').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); completeAlone(b); })
     );
@@ -1179,6 +1196,24 @@
     } catch (err) {
       btn.classList.remove('pending');
       setStatus(`Could not save: ${err.message}`);
+    }
+  }
+
+  // Owner hands the item to the reviewer (records the owner sign-off too).
+  async function sendToReviewer(btn) {
+    const it = allItems.find((x) => x.id === btn.dataset.id);
+    if (!it || btn.classList.contains('pending')) return;
+    btn.classList.add('pending');
+    try {
+      const res = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
+        method: 'POST', body: JSON.stringify({ sendToReviewer: true }),
+      });
+      Object.assign(it, res.item);
+      render();
+      setStatus(`Sent “${it.item}” to ${it.reviewer} for review.`);
+    } catch (err) {
+      btn.classList.remove('pending');
+      setStatus(`Could not send: ${err.message}`);
     }
   }
 
@@ -1638,6 +1673,9 @@
         `<dt>Status</dt><dd><span class="badge ${isClosed(it) ? 'badge-green' : 'badge-amber'}">${isClosed(it) ? 'COMPLETE' : 'OPEN'}</span></dd>`
         + waiting
         + line('Owner signed off', it.ownerCompleted, it.ownerCompletedBy)
+        + (it.sentToReviewerAt && !isClosed(it)
+            ? line(`Sent to ${escapeHtml(it.reviewer || 'reviewer')}`, it.sentToReviewerAt.slice(0, 10), it.sentToReviewerBy)
+            : '')
         + (it.reviewerRequired
             ? line('Reviewer signed off', it.reviewerCompleted, it.reviewerCompletedBy)
             : '<dt>Reviewer signed off</dt><dd><span class="cmp-signoff">No reviewer — owner sign-off is enough</span></dd>')
