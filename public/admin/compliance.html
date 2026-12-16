@@ -145,6 +145,21 @@
      NOT muted — the Complete button is still the outstanding action, and
      greying the row would make it read as already dealt with. */
   .cmp-row.signed .cmp-title { text-decoration: line-through; }
+  /* Sent to the reviewer, seen by the OWNER: their part is done, so the row
+     steps back. Seen by the REVIEWER: it is theirs now, so it stands out. */
+  .cmp-row.handed-off { opacity: .55; }
+  .cmp-row.handed-off:hover { opacity: .85; }
+  .cmp-row.review-me { box-shadow: inset 4px 0 0 var(--red); background: var(--red-bg); }
+  .cmp-row.review-me .cmp-title { color: var(--text); }
+  .cmp-done-badge { display: inline-block; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-semibold); }
+  .cmp-review-badge { background: var(--red); color: #fff; font-weight: 700; }
+  .cmp-review {
+    border: 2px solid var(--red); background: var(--red-bg); border-radius: var(--radius, 8px);
+    padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-3);
+  }
+  .cmp-review-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+  .cmp-review-head strong { color: var(--red); text-transform: uppercase; letter-spacing: var(--ls-caps); font-size: var(--fs-md, 15px); }
+  .cmp-review-head .btn { margin-left: auto; }
   /* How often the item recurs. Neutral by design: this is a property of the
      item, not a status, and colouring it would compete with the due pill
      sitting immediately to its left. */
@@ -261,6 +276,7 @@
   .cmp-solo:hover { color: inherit; }
   .cmp-solo.pending { opacity: .5; pointer-events: none; }
   .cmp-send.pending { opacity: .5; pointer-events: none; }
+  .cmp-review-signoff.pending { opacity: .5; pointer-events: none; }
   .cmp-solo-flag { margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); }
 
   .cmp-hint { font-size: var(--fs-xs); color: var(--muted); margin: 2px 0 0; }
@@ -321,6 +337,7 @@
 
     <!-- Early warning. Sits above the view toggle so it's on every view: the
          point is that nothing creeps up regardless of which tab you're on. -->
+    <div id="cmp-review"></div>
     <div id="cmp-alert"></div>
 
     <div class="view-toggle" id="view-toggle">
@@ -678,8 +695,11 @@
   // crept up" are the same failure, and a bar that shouted about one upcoming
   // filing while silently sitting on late ones would be misleading by omission.
   function alertItems() {
+    // Leaves out what the viewer has already handed to their reviewer — it is
+    // the reviewer's to act on, and shows in their review banner instead.
+    const who = viewAs();
     return allItems
-      .filter((it) => !isClosed(it))
+      .filter((it) => !isClosed(it) && !handedOffBy(it, who))
       .map((it) => ({ it, d: dueBits(it) }))
       .filter(({ d }) => d.days !== null && d.days <= LEAD_DAYS)
       .sort((a, b) => a.d.days - b.d.days); // most urgent (most overdue) first
@@ -690,6 +710,42 @@
     if (days === 0) return 'due today';
     if (days === 1) return 'due tomorrow';
     return `due in ${days} days`;
+  }
+
+  // Sent to the reviewer and not yet reviewed (server sets sentToReviewerAt).
+  const isWithReviewer = (it) => !isClosed(it) && it.reviewerRequired && !!it.ownerCompleted
+    && !!it.sentToReviewerAt && !it.reviewerCompleted;
+  // Waiting on `who` as reviewer.
+  const needsReviewBy = (it, who) => isWithReviewer(it) && String(it.reviewer || '').trim() === who;
+  // `who` owns it and has already handed it over — their part is done.
+  const handedOffBy = (it, who) => isWithReviewer(it) && String(it.owner || '').trim() === who
+    && String(it.reviewer || '').trim() !== who;
+
+  // A loud banner for whoever is viewing: the items sent to them to review.
+  function renderReviewBanner() {
+    const wrap = document.getElementById('cmp-review');
+    const who = viewAs();
+    const mine = sortRows(allItems.filter((it) => needsReviewBy(it, who)));
+    if (!mine.length) { wrap.innerHTML = ''; return; }
+    const chips = mine.slice(0, 8).map((it) => {
+      const d = dueBits(it);
+      return `<button type="button" class="cmp-alert-item ${d.overdue ? 'late' : ''}" data-id="${escapeHtml(it.id)}" title="${escapeHtml(it.item)}">
+        <span class="ca-name">${escapeHtml(it.item)}</span><span class="ca-when">${escapeHtml(d.text)}</span></button>`;
+    }).join('');
+    wrap.innerHTML = `<div class="cmp-review">
+      <div class="cmp-review-head">
+        <strong>${escapeHtml(who)} — ${mine.length} item${mine.length === 1 ? '' : 's'} waiting for your review</strong>
+        <button type="button" class="btn btn-primary btn-small" id="cmp-review-open">Show my reviews</button>
+      </div>
+      <div class="cmp-alert-row">${chips}${mine.length > 8 ? `<span class="ca-more">and ${mine.length - 8} more</span>` : ''}</div>
+    </div>`;
+    wrap.querySelectorAll('.cmp-alert-item').forEach((b) =>
+      b.addEventListener('click', () => openDrawerEdit(b.dataset.id)));
+    document.getElementById('cmp-review-open').addEventListener('click', () => {
+      currentView = 'tracker';
+      applyQuickView('myreviews');
+      render();
+    });
   }
 
   function renderAlert() {
@@ -782,6 +838,9 @@
           : filters.role === 'reviewer' ? isReviewer
             : (isOwner || isReviewer);
         if (!match) return false;
+        // "My work" (owner or reviewer) leaves out what this person has
+        // already handed to their reviewer — that's done on their side.
+        if (filters.role === 'either' && handedOffBy(it, filters.employee)) return false;
       }
 
       if (filters.requirement !== 'all' && String(it.requirement || '') !== filters.requirement) return false;
@@ -858,6 +917,13 @@
     const va = document.getElementById('tr-viewas');
     if (!va.options.length) {
       va.innerHTML = owners.map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+      // Start on whoever is signed in, so Jenn opens the page as Jennifer and
+      // sees her review banner without having to switch.
+      try {
+        const email = String((JSON.parse(localStorage.getItem('blueline_admin_session') || 'null') || {}).email || '').toLowerCase();
+        const me = { 'fsabin@blueline-advisors.com': 'Frank', 'jyoung@blueline-advisors.com': 'Jennifer' }[email];
+        if (me && owners.includes(me)) va.value = me;
+      } catch { /* fall back to the first name */ }
     }
   }
 
@@ -870,6 +936,8 @@
   document.getElementById('tr-viewas').addEventListener('change', () => {
     if (lastQuickView === 'mywork' || lastQuickView === 'myreviews') applyQuickView(lastQuickView);
     else renderTracker();
+    renderReviewBanner();
+    renderAlert();
   });
 
   document.getElementById('tr-allfilters').addEventListener('click', (ev) => {
@@ -922,6 +990,8 @@
   // I'm still accountable for. Completion is the only thing that removes it.
   function isMyWork(it, who) {
     if (isClosed(it)) return false;
+    // Already handed to the reviewer: no longer the owner's work.
+    if (handedOffBy(it, who)) return false;
     return String(it.owner || '').trim() === who || String(it.reviewer || '').trim() === who;
   }
 
@@ -1069,6 +1139,17 @@
     // Sent to the reviewer: the item now sits with them. Ticking the owner box
     // alone does not hand it over — the owner can sign and hold it.
     if (it.reviewerRequired && it.ownerCompleted && it.sentToReviewerAt && !it.reviewerCompleted) {
+      const who = viewAs();
+      // The reviewer sees it as theirs, with the action right there.
+      if (String(it.reviewer || '').trim() === who) {
+        return `<span class="badge cmp-review-badge">YOUR REVIEW</span>
+          <div style="margin-top:4px;"><button type="button" class="btn btn-primary btn-small cmp-review-signoff" data-id="${escapeHtml(it.id)}"
+            title="Tick your reviewer sign-off">Sign off review</button></div>`;
+      }
+      // The owner sees it as done on their side.
+      if (String(it.owner || '').trim() === who) {
+        return `<span class="cmp-done-badge" title="You signed and sent this to ${escapeHtml(it.reviewer)}">✓ Sent to ${escapeHtml(it.reviewer)}</span>`;
+      }
       return `<span class="badge badge-navy" title="Waiting on ${escapeHtml(it.reviewer)}'s review">WITH ${escapeHtml(String(it.reviewer || '').toUpperCase())}</span>${solo}`;
     }
     // Owner's turn: offer to hand it to the reviewer, which also records the
@@ -1125,7 +1206,9 @@
       // reads as finished work, while staying in the open list because the
       // Complete button is still the outstanding action.
       const awaitingComplete = !closed && it.signedOff;
-      return `<div class="cmp-grid cmp-row ${closed ? 'done' : ''} ${awaitingComplete ? 'signed' : ''}" data-id="${escapeHtml(it.id)}">
+      const who = viewAs();
+      const rowState = needsReviewBy(it, who) ? 'review-me' : handedOffBy(it, who) ? 'handed-off' : '';
+      return `<div class="cmp-grid cmp-row ${closed ? 'done' : ''} ${awaitingComplete ? 'signed' : ''} ${rowState}" data-id="${escapeHtml(it.id)}">
         <div>
           <div class="cmp-title">${escapeHtml(it.item)}</div>
           <!-- Tag order: when it's due, how often, which area, which policy. -->
@@ -1162,6 +1245,24 @@
     list.querySelectorAll('.cmp-complete').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); setComplete(b, true); })
     );
+    list.querySelectorAll('.cmp-review-signoff').forEach((b) =>
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const it = allItems.find((x) => x.id === b.dataset.id);
+        if (!it || b.classList.contains('pending')) return;
+        b.classList.add('pending');
+        try {
+          const res = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
+            method: 'POST', body: JSON.stringify({ reviewerCompleted: todayIso() }),
+          });
+          Object.assign(it, res.item);
+          render();
+          setStatus(`Review signed off. Press Complete to close “${it.item}”.`);
+        } catch (err) {
+          b.classList.remove('pending');
+          setStatus(`Could not save: ${err.message}`);
+        }
+      }));
     list.querySelectorAll('.cmp-send').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); sendToReviewer(b); })
     );
@@ -1798,6 +1899,7 @@
   }
 
   function render() {
+    renderReviewBanner(); // whatever is waiting on the person viewing, first
     renderAlert(); // above the toggle, so it shows on every view
     document.getElementById('dash-view').classList.toggle('hidden', currentView !== 'dashboard');
     document.getElementById('track-view').classList.toggle('hidden', currentView !== 'tracker');
