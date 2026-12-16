@@ -309,7 +309,8 @@
         only the owner's sign-off. Only Frank or Jenn can sign off, and either of them can tick either box on
         any item. Either can also close an item alone with “Complete alone”, which requires a reason and
         marks the item as completed without a second review. Best-practice items belong to Frank alone and
-        close on his sign-off. “Send to …” signs off the owner's part and hands the item to the reviewer.</p>
+        close on his sign-off. Ticking your box keeps the item with you; “Send to …” hands it to the reviewer
+        when you're ready.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
@@ -937,6 +938,7 @@
       // "what is waiting for me to review" separately from "what do I owe".
       myreviews: open.filter((it) => String(it.reviewer || '').trim() === who
         && String(it.ownerCompleted || '').trim()
+        && String(it.sentToReviewerAt || '').trim()
         && !String(it.reviewerCompleted || '').trim()).length,
     };
   }
@@ -1064,13 +1066,14 @@
       ? `<button type="button" class="btn-link cmp-solo" data-id="${escapeHtml(it.id)}"
               title="Close without the other person's sign-off (reason required)">Complete alone</button>`
       : '';
-    // Owner has signed: the item now sits with the reviewer.
-    if (it.reviewerRequired && it.ownerCompleted && !it.reviewerCompleted) {
+    // Sent to the reviewer: the item now sits with them. Ticking the owner box
+    // alone does not hand it over — the owner can sign and hold it.
+    if (it.reviewerRequired && it.ownerCompleted && it.sentToReviewerAt && !it.reviewerCompleted) {
       return `<span class="badge badge-navy" title="Waiting on ${escapeHtml(it.reviewer)}'s review">WITH ${escapeHtml(String(it.reviewer || '').toUpperCase())}</span>${solo}`;
     }
     // Owner's turn: offer to hand it to the reviewer, which also records the
-    // owner sign-off.
-    const send = it.reviewerRequired
+    // owner sign-off if it isn't ticked yet.
+    const send = it.reviewerRequired && !it.reviewerCompleted
       ? `<button type="button" class="btn btn-ghost btn-small cmp-send" data-id="${escapeHtml(it.id)}"
               title="Sign off as owner and send to ${escapeHtml(it.reviewer)} for review">Send to ${escapeHtml(it.reviewer)}</button>`
       : '';
