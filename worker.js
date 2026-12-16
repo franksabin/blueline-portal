@@ -813,13 +813,32 @@ async function handleAdminLogin(request, env, cors) {
   // into a 500 — i.e. we fail closed rather than silently skipping MFA.
   const mfa = await getAdminMfa(env, normalizedEmail);
   const enrolled = !!(mfa && mfa.confirmed);
+
+  // Remembered device: a valid, unexpired device token for THIS admin and THIS
+  // authenticator replaces the code step. Anything else falls through to the
+  // normal code prompt, and `deviceRejected` tells the browser to forget it.
+  let deviceRejected = false;
+  if (enrolled && body.deviceToken) {
+    const rec = await env.PORTAL_KV.get(
+      `admin_trusted_device:${await sha256Hex(String(body.deviceToken))}`, { type: 'json' });
+    if (rec && rec.email === normalizedEmail && rec.mfaFp === await sha256Hex(mfa.secret)) {
+      const token = randomHex(32);
+      await env.PORTAL_KV.put(`admin_session:${token}`, normalizedEmail, {
+        expirationTtl: ADMIN_SESSION_TTL_SECONDS,
+      });
+      await logAudit(env, normalizedEmail, 'login', { mfa: 'remembered-device' });
+      return json({ status: 'ok', token, email: normalizedEmail }, 200, cors);
+    }
+    deviceRejected = true;
+  }
+
   const pendingToken = randomHex(32);
   await env.PORTAL_KV.put(
     `admin_pending:${pendingToken}`,
     JSON.stringify({ email: normalizedEmail }),
     { expirationTtl: MFA_PENDING_TTL_SECONDS }
   );
-  return json({ status: enrolled ? 'mfa' : 'enroll', pendingToken }, 200, cors);
+  return json({ status: enrolled ? 'mfa' : 'enroll', pendingToken, deviceRejected }, 200, cors);
 }
 
 async function handleAdminLogout(request, env, cors) {
@@ -842,6 +861,14 @@ const TOTP_STEP_SECONDS = 30;
 const TOTP_DIGITS = 6;
 const TOTP_ISSUER = 'BlueLine Advisors';
 const MFA_PENDING_TTL_SECONDS = 600; // 10 min to complete the second factor
+// "Remember this device": after a successful code, the browser can keep a random
+// device token for 30 days. On later sign-ins on that browser the token stands in
+// for the 6-digit code — the PASSWORD IS STILL REQUIRED every time, so the token
+// alone never grants access. Only a SHA-256 of the token is stored. Each record is
+// bound to a fingerprint of the admin's current authenticator secret, so
+// resetting that admin's MFA (Settings) instantly invalidates every remembered
+// device for them.
+const ADMIN_TRUSTED_DEVICE_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 function base32Encode(bytes) {
@@ -1031,8 +1058,22 @@ async function handleAdminMfaVerify(request, env, cors) {
   await env.PORTAL_KV.put(`admin_session:${token}`, pending.email, {
     expirationTtl: ADMIN_SESSION_TTL_SECONDS,
   });
-  await logAudit(env, pending.email, 'login', { mfa: usedBackup ? 'backup-code' : 'totp' });
-  return json({ token, email: pending.email, usedBackup }, 200, cors);
+
+  // Opt-in "remember this device for 30 days" — see ADMIN_TRUSTED_DEVICE_TTL_SECONDS.
+  let deviceToken = null;
+  if (body.rememberDevice) {
+    deviceToken = randomHex(32);
+    await env.PORTAL_KV.put(
+      `admin_trusted_device:${await sha256Hex(deviceToken)}`,
+      JSON.stringify({ email: pending.email, mfaFp: await sha256Hex(mfa.secret), createdAt: new Date().toISOString() }),
+      { expirationTtl: ADMIN_TRUSTED_DEVICE_TTL_SECONDS }
+    );
+  }
+  await logAudit(env, pending.email, 'login', {
+    mfa: usedBackup ? 'backup-code' : 'totp',
+    ...(deviceToken ? { rememberedDevice: '30 days' } : {}),
+  });
+  return json({ token, email: pending.email, usedBackup, deviceToken }, 200, cors);
 }
 
 // List the admin accounts and whether each has MFA set up — powers the
@@ -3290,7 +3331,14 @@ async function pushComplianceToSharePoint(env, item) {
       ReviewerCompleted: item.reviewerCompleted || '',
       Status: complianceStatus(item),
       CompletedAt: item.completedAt || '',
-      Notes: item.notes || '',
+      // A single-sign-off close is stated in Notes rather than a new column, so
+      // the disaster-recovery record says so without any change to the list.
+      Notes: [
+        item.singleSignoff
+          ? `[Single sign-off — completed without second review by ${item.singleSignoffBy || item.completedBy || 'unknown'} on ${item.completedAt || ''}. Reason: ${item.singleSignoffReason || ''}]`
+          : '',
+        item.notes || '',
+      ].filter(Boolean).join('\n'),
     };
 
     // Writes `fields`, and if Graph rejects it, writes again without the
@@ -4245,6 +4293,18 @@ function complianceSignedOff(item) {
   return ownerDone && (!complianceReviewerRequired(item) || reviewerDone);
 }
 
+// Single sign-off: Frank or Jenn may close an item on their own, without the
+// other person's tick. It is an exception, not the normal path — the request
+// must carry a written reason, and the item is permanently marked so the
+// record shows it closed without a second review (drawer, export, SharePoint
+// mirror and audit log all say so). Limited to the two compliance principals.
+const COMPLIANCE_SOLO_APPROVERS = { [FRANK_ADMIN_EMAIL]: 'Frank', [JENN_ADMIN_EMAIL]: 'Jennifer' };
+const COMPLIANCE_SOLO_REASON_MIN = 10;
+
+function complianceSoloApprover(email) {
+  return COMPLIANCE_SOLO_APPROVERS[String(email || '').trim().toLowerCase()] || '';
+}
+
 // Status keys off a stored completedAt rather than being derived purely from
 // the two check-offs. Ticking the last box used to close the item instantly,
 // which meant the sign-off gesture and the "this is finished" decision were
@@ -4416,6 +4476,7 @@ function withComplianceStatus(item) {
     // Both surfaced so the client doesn't re-derive them and drift from here.
     signedOff: complianceSignedOff(item),
     awaiting: complianceAwaiting(item),
+    singleSignoff: !!item.singleSignoff,
   };
 }
 
@@ -4685,6 +4746,14 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
   const idx = items.findIndex((x) => x.id === id && recordWorkspace(x) === workspace);
   if (idx < 0) return json({ error: 'Compliance item not found' }, 404, cors);
 
+  // Sign-offs and completion belong to the two compliance principals. Frank or
+  // Jenn may tick either box or complete ANY item, whoever it is assigned to;
+  // other admins can still view and edit item details but not sign anything off.
+  if ((fields.ownerCompleted !== undefined || fields.reviewerCompleted !== undefined || body.complete !== undefined)
+      && !complianceSoloApprover(adminEmail)) {
+    return json({ error: 'Only Frank or Jenn can sign off or complete compliance items' }, 403, cors);
+  }
+
   const next = { ...items[idx], ...fields, updatedAt: new Date().toISOString() };
   // Stamp who ticked each box, and clear the stamp when a box is unticked, so
   // the details view can always answer "who signed this off?".
@@ -4697,26 +4766,64 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
 
   // Explicit complete / reopen. Refused unless every required sign-off is in,
   // so the button can't be used to skip the review step it exists to protect.
+  let soloClosed = false;
   if (body.complete !== undefined) {
     if (body.complete) {
-      if (!complianceSignedOff(next)) {
+      const today = new Date().toISOString().slice(0, 10);
+      if (body.singleSignoff) {
+        // Frank or Jenn closing alone. Refused for anyone else, and refused
+        // without a real reason, so the shortcut always leaves an explanation.
+        const approver = complianceSoloApprover(adminEmail);
+        if (!approver) {
+          return json({ error: 'Only Frank or Jenn can complete an item with a single sign-off' }, 403, cors);
+        }
+        const reason = String(body.singleSignoffReason || '').trim().slice(0, 500);
+        if (reason.length < COMPLIANCE_SOLO_REASON_MIN) {
+          return json({ error: `Give a reason (at least ${COMPLIANCE_SOLO_REASON_MIN} characters) for completing without a second sign-off` }, 400, cors);
+        }
+        // Record the approver's own tick if they hold a role on the item and
+        // haven't ticked yet. The other person's box is left exactly as it is —
+        // never filled in on their behalf.
+        if (String(next.owner || '').trim() === approver && !String(next.ownerCompleted || '').trim()) {
+          next.ownerCompleted = today;
+          next.ownerCompletedBy = adminEmail;
+        } else if (String(next.reviewer || '').trim() === approver && !String(next.reviewerCompleted || '').trim()) {
+          next.reviewerCompleted = today;
+          next.reviewerCompletedBy = adminEmail;
+        }
+        next.singleSignoff = true;
+        next.singleSignoffBy = adminEmail;
+        next.singleSignoffReason = reason;
+        soloClosed = true;
+      } else if (!complianceSignedOff(next)) {
         return json({ error: 'Both the owner and reviewer must sign off before this can be completed' }, 400, cors);
       }
       // Date-only, matching ownerCompleted/reviewerCompleted — these are
       // sign-off dates in a compliance record, not timestamps.
-      next.completedAt = new Date().toISOString().slice(0, 10);
+      next.completedAt = today;
       next.completedBy = adminEmail;
     } else {
       next.completedAt = '';
       next.completedBy = '';
+      next.singleSignoff = false;
+      next.singleSignoffBy = '';
+      next.singleSignoffReason = '';
     }
   }
   // Un-ticking a sign-off on an already-completed item would leave it CLOSED
-  // with an incomplete audit trail, so completion is withdrawn with it.
-  if ((fields.ownerCompleted !== undefined || fields.reviewerCompleted !== undefined)
-      && next.completedAt && !complianceSignedOff(next)) {
-    next.completedAt = '';
-    next.completedBy = '';
+  // with an incomplete audit trail, so completion is withdrawn with it. A
+  // single-sign-off close only needs one tick, so it is withdrawn when no
+  // tick is left at all.
+  if ((fields.ownerCompleted !== undefined || fields.reviewerCompleted !== undefined) && next.completedAt) {
+    const anyTick = !!String(next.ownerCompleted || '').trim() || !!String(next.reviewerCompleted || '').trim();
+    const stillValid = next.singleSignoff ? anyTick : complianceSignedOff(next);
+    if (!stillValid) {
+      next.completedAt = '';
+      next.completedBy = '';
+      next.singleSignoff = false;
+      next.singleSignoffBy = '';
+      next.singleSignoffReason = '';
+    }
   }
   items[idx] = next;
 
@@ -4729,6 +4836,11 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
   Object.assign(next, (await syncComplianceToOutlook(env, next)).fields || {});
 
   await saveComplianceItems(env, items);
+  if (soloClosed) {
+    await logAudit(env, adminEmail, 'compliance-single-signoff', {
+      id: next.id, item: next.item, dueDate: next.dueDate, reason: next.singleSignoffReason,
+    });
+  }
   // created is always 0 now: completing an item no longer materialises its next
   // occurrence. Kept in the response so the client's `if (res.created)` reload
   // path stays valid rather than reading undefined.
