@@ -323,11 +323,11 @@
     <div class="page-head">
       <div>
         <h1>Compliance</h1>
-        <p class="sub">The firm's compliance calendar. Each open item shows who it's with; use “Send to …” to hand it to the other person. Both tick their box, then press Complete.</p>
+        <p class="sub">The firm's compliance calendar (not synced to Outlook). Each open item shows who it's with; use “Send to …” to hand it to the other person. Both tick their box, then press Complete.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
-        <button type="button" class="btn btn-ghost btn-small" id="cmp-outlook" title="Put every open item at 6:00 AM on its due date, on the owner's and reviewer's real Outlook calendars">📅 Sync to Outlook</button>
+        <button type="button" class="btn btn-ghost btn-small" id="cmp-outlook" title="Outlook sync is off. Removes any compliance entries still on Frank's or Jennifer's Outlook calendars">Remove from Outlook</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-refresh">↻ Refresh</button>
       </div>
     </div>
@@ -1889,9 +1889,9 @@
   // goes. Safe to press again: each item records the events it already has, so a
   // re-run patches them instead of creating duplicates.
   document.getElementById('cmp-outlook').addEventListener('click', async () => {
-    const open = allItems.filter((i) => i.status !== 'CLOSED').length;
-    const one = open === 1;
-    if (!(await askConfirm(`Put every open compliance item on Outlook?\n\n${open} open item${one ? '' : 's'} will appear at 6:00 AM on the day ${one ? 'it is' : 'they are'} due, on the owner's and reviewer's real Outlook calendars. No reminder is set. Completed items are skipped, and completing an item later removes its events.\n\nSafe to run more than once — it updates existing entries rather than duplicating them.`, { okLabel: 'Sync' }))) return;
+    // Outlook sync is off: this button now only takes compliance entries OFF
+    // the calendars. The server deletes each item's recorded entries.
+    if (!(await askConfirm('Remove every compliance entry from Outlook?\n\nThis deletes the calendar entries the compliance calendar created on Frank\'s and Jennifer\'s Outlook calendars. Nothing in the compliance calendar itself changes, and nothing new will be added to Outlook.\n\nSafe to run more than once.', { okLabel: 'Remove', danger: true }))) return;
     const btn = document.getElementById('cmp-outlook');
     btn.disabled = true;
     const original = btn.textContent;
@@ -1911,8 +1911,8 @@
         cleared += res.cleared || 0;
         failed += res.failed || 0;
         (res.unmapped || []).forEach((n) => unmapped.add(n));
-        btn.textContent = `Syncing ${res.processed}/${res.total}…`;
-        setStatus(`Syncing to Outlook — ${res.processed} of ${res.total} checked, ${synced} on calendars.`);
+        btn.textContent = `Removing ${res.processed}/${res.total}…`;
+        setStatus(`Removing from Outlook — ${res.processed} of ${res.total} checked, ${cleared} cleared.`);
         if (res.done) break;
         offset = res.nextOffset;
       }
@@ -1935,9 +1935,9 @@
       const bad = failed
         ? ` ${failed} calendar ${failed === 1 ? 'write was' : 'writes were'} rejected by Outlook — press again to retry.`
         : '';
-      setStatus(`Outlook sync finished — ${synced} item${synced === 1 ? '' : 's'} added or updated${cleared ? `, ${cleared} removed` : ''}.${bad}${warn}`);
+      setStatus(`Done — calendar entries removed for ${cleared} item${cleared === 1 ? '' : 's'}.${bad}`);
     } catch (err) {
-      setStatus(`Outlook sync failed after ${offset} item${offset === 1 ? '' : 's'}: ${err.message}. Press again to resume — items already synced are updated, not duplicated.`);
+      setStatus(`Removing from Outlook stopped after ${offset} item${offset === 1 ? '' : 's'}: ${err.message}. Press again to finish.`);
     } finally {
       btn.disabled = false;
       btn.textContent = original;
