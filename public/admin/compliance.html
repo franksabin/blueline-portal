@@ -156,6 +156,15 @@
     background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
   .cmp-assign:hover { color: var(--text); }
   .cmp-assign.pending { opacity: .5; pointer-events: none; }
+  /* In-page confirm/prompt. Replaces the browser's confirm() and prompt(),
+     which some browsers (and embedded browser panes) block or auto-cancel. */
+  .cmp-dialog-back { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 1000;
+    display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .cmp-dialog { background: var(--panel, #fff); border-radius: 10px; max-width: 440px; width: 100%;
+    padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .cmp-dialog p { margin: 0 0 12px; white-space: pre-line; line-height: 1.45; }
+  .cmp-dialog textarea { width: 100%; min-height: 70px; margin-bottom: 12px; box-sizing: border-box; }
+  .cmp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
   /* How often the item recurs. Neutral by design: this is a property of the
      item, not a status, and colouring it would compete with the due pill
      sitting immediately to its left. */
@@ -1168,9 +1177,9 @@
       b.addEventListener('click', (e) => { e.stopPropagation(); assignTo(b); })
     );
     list.querySelectorAll('.cmp-reopen').forEach((b) =>
-      b.addEventListener('click', (e) => {
+      b.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (confirm('Reopen this completed item?')) setComplete(b, false);
+        if (await askConfirm('Reopen this completed item?', { okLabel: 'Reopen' })) setComplete(b, false);
       })
     );
     // Narrow screens hide the Details button, so the row itself opens the drawer.
@@ -1224,10 +1233,10 @@
   async function completeAlone(btn) {
     const it = allItems.find((x) => x.id === btn.dataset.id);
     if (!it || btn.classList.contains('pending')) return;
-    const reason = prompt(
+    const reason = await askText(
       `Complete “${it.item}” without a second sign-off?\n\n`
       + 'This is recorded as a single sign-off in the record, the export and the audit log. '
-      + 'Briefly, why is a second review not needed?');
+      + 'Briefly, why is a second review not needed?', { okLabel: 'Complete' });
     if (reason === null) return;
     if (reason.trim().length < 10) {
       setStatus('Not completed: give a reason of at least 10 characters.');
@@ -1769,6 +1778,43 @@
     }
   }
 
+  // In-page replacements for confirm() and prompt(). Resolve to true/false, or
+  // to the typed text / null. Esc cancels; Enter confirms (in a prompt, Ctrl+Enter).
+  function askDialog(message, { okLabel = 'OK', danger = false, input = false } = {}) {
+    return new Promise((resolve) => {
+      const back = document.createElement('div');
+      back.className = 'cmp-dialog-back';
+      back.innerHTML = `<div class="cmp-dialog" role="dialog" aria-modal="true">
+        <p></p>${input ? '<textarea class="input"></textarea>' : ''}
+        <div class="cmp-dialog-actions">
+          <button type="button" class="btn btn-ghost btn-small" data-act="cancel">Cancel</button>
+          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-small" data-act="ok"></button>
+        </div></div>`;
+      back.querySelector('p').textContent = message;
+      back.querySelector('[data-act="ok"]').textContent = okLabel;
+      const field = back.querySelector('textarea');
+      const done = (ok) => {
+        document.removeEventListener('keydown', onKey, true);
+        back.remove();
+        resolve(input ? (ok ? field.value : null) : ok);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+        else if (e.key === 'Enter' && (!input || e.ctrlKey || e.metaKey)) { e.preventDefault(); done(true); }
+      };
+      back.addEventListener('click', (e) => {
+        if (e.target === back) done(false);
+        const act = e.target.closest('[data-act]');
+        if (act) done(act.dataset.act === 'ok');
+      });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(back);
+      (field || back.querySelector('[data-act="ok"]')).focus();
+    });
+  }
+  const askConfirm = (message, opts) => askDialog(message, opts);
+  const askText = (message, opts) => askDialog(message, { ...opts, input: true });
+
   async function deleteItem({ series = false } = {}) {
     if (!drawerId) return;
     const it = allItems.find((x) => x.id === drawerId);
@@ -1777,7 +1823,7 @@
     const msg = series
       ? `Delete all ${count} due dates of “${name}”? This cannot be undone.`
       : `Delete “${name}” (${it ? it.dueDate : ''})? This cannot be undone.`;
-    if (!confirm(msg)) return;
+    if (!(await askConfirm(msg, { okLabel: 'Delete', danger: true }))) return;
     try {
       await api(`/api/admin/compliance/${encodeURIComponent(drawerId)}${series ? '?series=1' : ''}`,
         { method: 'DELETE' });
@@ -1845,7 +1891,7 @@
   document.getElementById('cmp-outlook').addEventListener('click', async () => {
     const open = allItems.filter((i) => i.status !== 'CLOSED').length;
     const one = open === 1;
-    if (!confirm(`Put every open compliance item on Outlook?\n\n${open} open item${one ? '' : 's'} will appear at 6:00 AM on the day ${one ? 'it is' : 'they are'} due, on the owner's and reviewer's real Outlook calendars. No reminder is set. Completed items are skipped, and completing an item later removes its events.\n\nSafe to run more than once — it updates existing entries rather than duplicating them.`)) return;
+    if (!(await askConfirm(`Put every open compliance item on Outlook?\n\n${open} open item${one ? '' : 's'} will appear at 6:00 AM on the day ${one ? 'it is' : 'they are'} due, on the owner's and reviewer's real Outlook calendars. No reminder is set. Completed items are skipped, and completing an item later removes its events.\n\nSafe to run more than once — it updates existing entries rather than duplicating them.`, { okLabel: 'Sync' }))) return;
     const btn = document.getElementById('cmp-outlook');
     btn.disabled = true;
     const original = btn.textContent;
