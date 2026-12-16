@@ -4319,10 +4319,13 @@ function applyBestPracticeOwnership(item) {
   return changed;
 }
 
-// Owner has signed, a reviewer is required and hasn't, and it isn't closed.
+// The item has been explicitly SENT to the reviewer (owner signed and pressed
+// "Send to …"), the reviewer hasn't signed, and it isn't closed. Ticking the
+// owner box alone does not hand an item over — the owner can sign and sit on it.
 function complianceAwaitingReview(item) {
   return !String(item.completedAt || '').trim()
     && !!String(item.ownerCompleted || '').trim()
+    && !!String(item.sentToReviewerAt || '').trim()
     && complianceReviewerRequired(item)
     && !String(item.reviewerCompleted || '').trim();
 }
@@ -4343,7 +4346,8 @@ function complianceAwaiting(item) {
   if (complianceStatus(item) === 'CLOSED') return '';
   if (!String(item.ownerCompleted || '').trim()) return String(item.owner || '').trim();
   if (complianceReviewerRequired(item) && !String(item.reviewerCompleted || '').trim()) {
-    return String(item.reviewer || '').trim();
+    // Signed by the owner but not yet sent: still the owner's to hold or send.
+    return complianceAwaitingReview(item) ? String(item.reviewer || '').trim() : String(item.owner || '').trim();
   }
   return ''; // signed off by everyone, waiting only on the Complete button
 }
@@ -4371,10 +4375,12 @@ function complianceWorkflow(item) {
   if (String(item.waitingOn || '').trim()) return 'Waiting';
   // Owner has signed off and a reviewer is still owed — the stage the reviewer
   // queue is built from.
+  if (complianceAwaitingReview(item)) return 'Awaiting review';
+  // Owner signed but hasn't sent it on: still open, sitting with the owner.
   if (String(item.ownerCompleted || '').trim()
       && complianceReviewerRequired(item)
       && !String(item.reviewerCompleted || '').trim()) {
-    return 'Awaiting review';
+    return 'Open';
   }
   // Signed off by everyone but not yet closed also reads as awaiting review:
   // the outstanding action is the review sign-off being turned into a close.
