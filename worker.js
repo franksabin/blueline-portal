@@ -4463,6 +4463,12 @@ function complianceOutlookPayload(env, item) {
   return payload;
 }
 
+// Outlook sync for compliance items is OFF (Frank, Dec 2026). While false, no
+// compliance item is put on anyone's calendar: every save, and the Compliance
+// page's "Remove from Outlook" button, instead deletes any calendar entries an
+// item still has from when the sync was on. Set back to true to resume syncing.
+const COMPLIANCE_OUTLOOK_SYNC = false;
+
 function complianceOutlookEvents(item) {
   if (!item.outlookEvents || typeof item.outlookEvents !== 'object') return {};
   const out = {};
@@ -4482,6 +4488,7 @@ function complianceOutlookEvents(item) {
 // a compliance item, which is the record that actually matters.
 async function syncComplianceToOutlook(env, item) {
   if (!outlookConfigured(env)) return { fields: null, failed: 0 };
+  if (!COMPLIANCE_OUTLOOK_SYNC) return removeComplianceFromOutlook(env, item);
   try {
     const wanted = complianceCalendarOwners(item);
     const existing = complianceOutlookEvents(item);
@@ -4493,6 +4500,29 @@ async function syncComplianceToOutlook(env, item) {
     console.error('Error syncing compliance item to Outlook:', err);
     return { fields: null, failed: 1 };
   }
+}
+
+// Sync off: delete every calendar entry this item still has. An entry already
+// gone from Outlook (404) counts as removed; any other failure keeps its id so
+// pressing the button again retries it.
+async function removeComplianceFromOutlook(env, item) {
+  const existing = complianceOutlookEvents(item);
+  if (!Object.keys(existing).length) return { fields: null, failed: 0 };
+  const keep = {};
+  let failed = 0;
+  for (const [owner, eventId] of Object.entries(existing)) {
+    try {
+      const res = await graphCalendarFetch(
+        env, 'DELETE', `/users/${encodeURIComponent(owner)}/events/${encodeURIComponent(eventId)}`
+      );
+      if (!res.ok && res.status !== 404) { failed += 1; keep[owner] = eventId; }
+    } catch (err) {
+      console.error('Outlook event delete failed:', err);
+      failed += 1;
+      keep[owner] = eventId;
+    }
+  }
+  return { fields: { outlookEvents: keep, outlookSyncedAt: new Date().toISOString() }, failed };
 }
 
 function withComplianceStatus(item) {
@@ -4948,7 +4978,7 @@ async function handleAdminComplianceOutlookSync(request, env, cors) {
     const item = items[i];
     const isOpen = complianceStatus(item) !== 'CLOSED';
     const wanted = complianceCalendarOwners(item);
-    if (isOpen && !wanted.length && /^\d{4}-\d{2}-\d{2}$/.test(String(item.dueDate || '').trim())) {
+    if (COMPLIANCE_OUTLOOK_SYNC && isOpen && !wanted.length && /^\d{4}-\d{2}-\d{2}$/.test(String(item.dueDate || '').trim())) {
       [item.owner, complianceReviewerRequired(item) ? item.reviewer : '']
         .filter(Boolean)
         .forEach((n) => { if (!complianceMailboxFor(n)) unmapped.add(String(n).trim()); });
@@ -4957,7 +4987,7 @@ async function handleAdminComplianceOutlookSync(request, env, cors) {
     failed += itemFailed;
     if (!fields) continue;
     items[i] = { ...item, ...fields };
-    if (wanted.length) synced += 1; else cleared += 1;
+    if (COMPLIANCE_OUTLOOK_SYNC && wanted.length) synced += 1; else cleared += 1;
   }
   // Written once per batch rather than per item: this is one KV blob, and a
   // write per item would be 12 read-modify-writes of the whole tracker.
@@ -4965,7 +4995,7 @@ async function handleAdminComplianceOutlookSync(request, env, cors) {
 
   const done = offset + slice.length >= mine.length;
   if (done) {
-    await logAudit(env, adminEmail, 'compliance-outlook-sync', { total: mine.length });
+    await logAudit(env, adminEmail, COMPLIANCE_OUTLOOK_SYNC ? 'compliance-outlook-sync' : 'compliance-outlook-remove', { total: mine.length });
   }
   return json({
     processed: offset + slice.length,
