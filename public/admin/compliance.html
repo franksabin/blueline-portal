@@ -568,7 +568,7 @@
       <h3>Sign-off</h3>
       <dl class="dl" id="d-signoff"></dl>
       <button type="button" class="btn btn-ghost btn-small hidden" id="d-solo"
-              title="Close without the other person's sign-off (reason required)">Complete without second sign-off</button>
+              title="Close without the other person's sign-off">Complete without second sign-off</button>
     </div>
   </div>
   <div class="drawer-foot">
@@ -1104,7 +1104,7 @@
     return `<span class="cmp-with ${whoClass(who)}" title="With ${escapeHtml(who)}">${escapeHtml(who.toUpperCase())}</span>${other
       ? `<button type="button" class="cmp-assign" data-id="${escapeHtml(it.id)}" data-to="${escapeHtml(other)}">Send to ${escapeHtml(other)}</button>`
       : ''}${it.reviewerRequired
-      ? `<button type="button" class="cmp-solo" data-id="${escapeHtml(it.id)}" title="Close without the second sign-off (one-line reason)">Complete, no review</button>`
+      ? `<button type="button" class="cmp-solo" data-id="${escapeHtml(it.id)}" title="Close without the second sign-off">Complete, no review</button>`
       : ''}`;
   }
 
@@ -1249,19 +1249,15 @@
     }
   }
 
-  // Single sign-off close. Asks for the reason up front; the server refuses
-  // anyone but Frank or Jenn, or a reason that's too short.
+  // Single sign-off close. A note is optional; the server refuses anyone but
+  // Frank or Jenn.
   async function completeAlone(btn) {
     const it = allItems.find((x) => x.id === btn.dataset.id);
     if (!it || btn.classList.contains('pending')) return;
     const reason = await askText(
       `Complete “${it.item}” without a second review?\n\n`
-      + 'It is recorded as a single sign-off. One line on why, e.g. “Routine filing, no review needed.”', { okLabel: 'Complete' });
+      + 'It is recorded as a single sign-off. Add a note if you like (optional).', { okLabel: 'Complete' });
     if (reason === null) return;
-    if (reason.trim().length < 10) {
-      setStatus('Not completed: give a reason of at least 10 characters.');
-      return;
-    }
     btn.classList.add('pending');
     try {
       const res = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
