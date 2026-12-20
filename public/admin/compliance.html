@@ -323,7 +323,7 @@
     <div class="page-head">
       <div>
         <h1>Compliance</h1>
-        <p class="sub">The firm's compliance calendar (not synced to Outlook). Each open item shows who it's with; use “Send to …” to hand it to the other person. Both tick their box, then press Complete.</p>
+        <p class="sub">The firm's compliance calendar (not synced to Outlook). Each open item shows who it's with; use “Send to …” to hand it to the other person. The item closes when the last box is ticked, or use “Complete, no review” to close it without the second sign-off.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
@@ -1103,6 +1103,8 @@
     const other = (owners || ['Frank', 'Jennifer']).find((o) => o !== who) || '';
     return `<span class="cmp-with ${whoClass(who)}" title="With ${escapeHtml(who)}">${escapeHtml(who.toUpperCase())}</span>${other
       ? `<button type="button" class="cmp-assign" data-id="${escapeHtml(it.id)}" data-to="${escapeHtml(other)}">Send to ${escapeHtml(other)}</button>`
+      : ''}${it.reviewerRequired
+      ? `<button type="button" class="cmp-solo" data-id="${escapeHtml(it.id)}" title="Close without the second sign-off (one-line reason)">Complete, no review</button>`
       : ''}`;
   }
 
@@ -1140,7 +1142,7 @@
       const msg = trackerTab === 'completed'
         ? (periodWord
             ? `Nothing completed${scope}.`
-            : 'Nothing completed yet. Sign off both boxes on an item, then press Complete.')
+            : 'Nothing completed yet. Tick the boxes on an item and it closes when the last one is in.')
         : (allItems.length ? `Nothing open${scope} matches.` : 'No compliance items yet — use “Add item”.');
       list.innerHTML = `<p class="empty" style="padding:var(--sp-4);">${msg}</p>`;
       return;
@@ -1191,6 +1193,9 @@
     );
     list.querySelectorAll('.cmp-assign').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); assignTo(b); })
+    );
+    list.querySelectorAll('.cmp-solo').forEach((b) =>
+      b.addEventListener('click', (e) => { e.stopPropagation(); completeAlone(b); })
     );
     list.querySelectorAll('.cmp-reopen').forEach((b) =>
       b.addEventListener('click', async (e) => {
@@ -1250,9 +1255,8 @@
     const it = allItems.find((x) => x.id === btn.dataset.id);
     if (!it || btn.classList.contains('pending')) return;
     const reason = await askText(
-      `Complete “${it.item}” without a second sign-off?\n\n`
-      + 'This is recorded as a single sign-off in the record, the export and the audit log. '
-      + 'Briefly, why is a second review not needed?', { okLabel: 'Complete' });
+      `Complete “${it.item}” without a second review?\n\n`
+      + 'It is recorded as a single sign-off. One line on why, e.g. “Routine filing, no review needed.”', { okLabel: 'Complete' });
     if (reason === null) return;
     if (reason.trim().length < 10) {
       setStatus('Not completed: give a reason of at least 10 characters.');
@@ -1289,6 +1293,17 @@
       });
       // Patch in place: a sign-off no longer generates any successor row.
       Object.assign(it, res.item);
+      // The last required box closes the item: no separate Complete click.
+      if (next && it.signedOff && !isClosed(it)) {
+        try {
+          const done = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
+            method: 'POST', body: JSON.stringify({ complete: true }),
+          });
+          Object.assign(it, done.item);
+        } catch (err) {
+          setStatus(`Signed off, but could not close: ${err.message}. Press Complete.`);
+        }
+      }
       render();
     } catch (err) {
       btn.classList.remove('pending');
