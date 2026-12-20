@@ -4305,12 +4305,13 @@ function complianceSoloApprover(email) {
   return COMPLIANCE_SOLO_APPROVERS[String(email || '').trim().toLowerCase()] || '';
 }
 
-// Best-practice items belong to Frank alone: Frank owns them and there is no
-// reviewer, so they close on his sign-off. Applied to OPEN items only — a
-// completed item keeps the owner/reviewer it was actually signed off under,
-// because rewriting who reviewed past work would falsify the record.
+// Retired Dec 2026 (Frank): best-practice items are treated like required ones,
+// with whatever owner and reviewer the item is given. Kept as a no-op so the
+// existing call sites need no change.
 // Mutates `item`; returns true if anything changed.
 function applyBestPracticeOwnership(item) {
+  return false;
+  // eslint-disable-next-line no-unreachable
   if (String(item.requirement || '').trim() !== 'Best practice') return false;
   if (String(item.completedAt || '').trim()) return false;
   let changed = false;
