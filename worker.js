@@ -4827,6 +4827,26 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
   if (fields.reviewerCompleted !== undefined) {
     next.reviewerCompletedBy = fields.reviewerCompleted ? adminEmail : '';
   }
+  // A tick hands the item on: once one person signs, it is with whoever
+  // still has to. Unticking hands it back to the person whose box was cleared.
+  if (fields.ownerCompleted !== undefined || fields.reviewerCompleted !== undefined) {
+    const ownerName = String(next.owner || '').trim();
+    const reviewerName = String(next.reviewer || '').trim();
+    const ownerDone = !!String(next.ownerCompleted || '').trim();
+    const reviewerDone = !!String(next.reviewerCompleted || '').trim();
+    let handTo = '';
+    if (ownerDone && complianceReviewerRequired(next) && !reviewerDone) handTo = reviewerName;
+    else if (reviewerDone && !ownerDone) handTo = ownerName;
+    else if (fields.ownerCompleted === '') handTo = ownerName;
+    else if (fields.reviewerCompleted === '') handTo = reviewerName;
+    if (COMPLIANCE_OWNERS.includes(handTo)) {
+      next.assignedTo = handTo;
+      next.assignedAt = new Date().toISOString();
+      next.assignedBy = adminEmail;
+      next.sentToReviewerAt = '';
+      next.sentToReviewerBy = '';
+    }
+  }
 
   // Explicit complete / reopen. Refused unless every required sign-off is in,
   // so the button can't be used to skip the review step it exists to protect.
