@@ -4294,12 +4294,12 @@ function complianceSignedOff(item) {
 }
 
 // Single sign-off: Frank or Jenn may close an item on their own, without the
-// other person's tick. It is an exception, not the normal path — the request
-// must carry a written reason, and the item is permanently marked so the
+// other person's tick. It is an exception, not the normal path — a reason is
+// optional, and the item is permanently marked so the
 // record shows it closed without a second review (drawer, export, SharePoint
 // mirror and audit log all say so). Limited to the two compliance principals.
 const COMPLIANCE_SOLO_APPROVERS = { [FRANK_ADMIN_EMAIL]: 'Frank', [JENN_ADMIN_EMAIL]: 'Jennifer' };
-const COMPLIANCE_SOLO_REASON_MIN = 10;
+const COMPLIANCE_SOLO_REASON_MIN = 0; // reason optional (Frank, Dec 2026)
 
 function complianceSoloApprover(email) {
   return COMPLIANCE_SOLO_APPROVERS[String(email || '').trim().toLowerCase()] || '';
@@ -4848,8 +4848,8 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
     if (body.complete) {
       const today = new Date().toISOString().slice(0, 10);
       if (body.singleSignoff) {
-        // Frank or Jenn closing alone. Refused for anyone else, and refused
-        // without a real reason, so the shortcut always leaves an explanation.
+        // Frank or Jenn closing alone. Refused for anyone else. A reason is
+        // optional; the item is still marked as a single sign-off.
         const approver = complianceSoloApprover(adminEmail);
         if (!approver) {
           return json({ error: 'Only Frank or Jenn can complete an item with a single sign-off' }, 403, cors);
