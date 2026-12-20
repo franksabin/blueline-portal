@@ -392,6 +392,19 @@
             <option value="year">This year</option>
             <option value="custom">Custom range…</option>
           </select>
+          <script>
+            // Whole calendar years (last, this, next), inserted ahead of "Custom range…".
+            (function () {
+              const sel = document.getElementById('tr-period');
+              const custom = sel.querySelector('option[value="custom"]');
+              const y = new Date().getFullYear();
+              [y - 1, y, y + 1].forEach((yr) => {
+                const o = document.createElement('option');
+                o.value = `y${yr}`; o.textContent = `Due in ${yr}`;
+                sel.insertBefore(o, custom);
+              });
+            })();
+          </script>
         </label>
         <button type="button" class="btn btn-ghost btn-small" id="tr-allfilters" aria-expanded="false" aria-controls="tr-panel">⚙ All filters</button>
         <button type="button" class="btn btn-ghost btn-small hidden" id="tr-reset">Reset filters</button>
@@ -659,6 +672,8 @@
       return { from: iso(year, q, 1), to: iso(year, q + 2, lastDay(year, q + 2)) };
     }
     if (period === 'year') return { from: `${year}-01-01`, to: `${year}-12-31` };
+    // A named calendar year, e.g. 'y2027', from the year options in the Due menu.
+    if (/^y\d{4}$/.test(period)) { const y = period.slice(1); return { from: `${y}-01-01`, to: `${y}-12-31` }; }
     // Rolling windows are inclusive of BOTH today and the final day, per spec:
     // "Next 30 days: today through the applicable future date, inclusive."
     if (period === '30' || period === '90') {
@@ -1011,7 +1026,7 @@
   // active state is visible at once when the panel is closed.
   function renderChips() {
     const chips = [];
-    if (trackerPeriod !== 'all') chips.push({ k: 'period', label: PERIOD_LABELS[trackerPeriod] || trackerPeriod });
+    if (trackerPeriod !== 'all') chips.push({ k: 'period', label: PERIOD_LABELS[trackerPeriod] || (/^y\d{4}$/.test(trackerPeriod) ? `Due in ${trackerPeriod.slice(1)}` : trackerPeriod) });
     if (filters.employee !== 'all') {
       const role = filters.role === 'either' ? 'owner or reviewer' : filters.role;
       chips.push({ k: 'employee', label: `${filters.employee} (${role})` });
@@ -1119,7 +1134,8 @@
       // Name the period when one is filtering, otherwise "nothing matches that
       // search" is misleading when it was actually the date filter that emptied
       // the list — and the search box may well be empty.
-      const periodWord = { month: 'this month', quarter: 'this quarter', year: 'this year' }[trackerPeriod];
+      const periodWord = { month: 'this month', quarter: 'this quarter', year: 'this year' }[trackerPeriod]
+        || (/^y\d{4}$/.test(trackerPeriod) ? `in ${trackerPeriod.slice(1)}` : '');
       const scope = periodWord ? ` due ${periodWord}` : '';
       const msg = trackerTab === 'completed'
         ? (periodWord
