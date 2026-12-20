@@ -323,7 +323,7 @@
     <div class="page-head">
       <div>
         <h1>Compliance</h1>
-        <p class="sub">The firm's compliance calendar (not synced to Outlook). Each open item shows who it's with; use “Send to …” to hand it to the other person. The item closes when the last box is ticked, or use “Complete, no review” to close it without the second sign-off.</p>
+        <p class="sub">The firm's compliance calendar (not synced to Outlook). Each open item shows who it's with; use “Send to …” to hand it to the other person. When both boxes are ticked the item is ready; press Complete to submit it. Use “Complete, no review” to close it without the second sign-off.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
@@ -1142,7 +1142,7 @@
       const msg = trackerTab === 'completed'
         ? (periodWord
             ? `Nothing completed${scope}.`
-            : 'Nothing completed yet. Tick the boxes on an item and it closes when the last one is in.')
+            : 'Nothing completed yet. Tick both boxes on an item, then press Complete.')
         : (allItems.length ? `Nothing open${scope} matches.` : 'No compliance items yet — use “Add item”.');
       list.innerHTML = `<p class="empty" style="padding:var(--sp-4);">${msg}</p>`;
       return;
@@ -1289,17 +1289,7 @@
       });
       // Patch in place: a sign-off no longer generates any successor row.
       Object.assign(it, res.item);
-      // The last required box closes the item: no separate Complete click.
-      if (next && it.signedOff && !isClosed(it)) {
-        try {
-          const done = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
-            method: 'POST', body: JSON.stringify({ complete: true }),
-          });
-          Object.assign(it, done.item);
-        } catch (err) {
-          setStatus(`Signed off, but could not close: ${err.message}. Press Complete.`);
-        }
-      }
+      // Both boxes ticked leaves the item open and ready: Complete submits it.
       render();
     } catch (err) {
       btn.classList.remove('pending');
