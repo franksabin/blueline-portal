@@ -283,6 +283,7 @@
   .cmp-solo-flag { margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); }
 
   .cmp-hint { font-size: var(--fs-xs); color: var(--muted); margin: 2px 0 0; }
+  .cmp-folder { font-size: var(--fs-xs); color: var(--muted); margin-top: 5px; overflow-wrap: anywhere; }
 
   /* Import preview */
   .import-list { max-height: 260px; overflow-y: auto; margin: var(--sp-3) 0; }
@@ -560,6 +561,12 @@
       <select id="d-area"></select>
     </div>
     <div class="field">
+      <label for="d-folder">Evidence folder</label>
+      <input type="text" id="d-folder" maxlength="500" placeholder="e.g. _2027/Trade Review/2027 Q1" />
+      <p class="cmp-hint">On the Compliance SharePoint site. Separate two folders with a semicolon.</p>
+      <p class="cmp-folder" id="d-folder-links"></p>
+    </div>
+    <div class="field">
       <label for="d-notes">Notes</label>
       <textarea id="d-notes" rows="3" maxlength="2000" placeholder="e.g. deferred to Q3, see email from custodian"></textarea>
     </div>
@@ -596,6 +603,20 @@
   let reviewers = ['Frank', 'Jennifer', 'N/A'];
   let frequencies = ['Quarterly', 'Annual', 'One-time', 'Ongoing'];
   let areas = [];
+  let folderBase = '';
+
+  // Links to an item's evidence folders on SharePoint. The leading year folder
+  // is dropped from the label (it is in the tooltip) to keep the row short.
+  // escapeHtml() leaves quotes alone, so they are escaped separately in title.
+  function folderLinks(it) {
+    const paths = String(it.folder || '').split(';').map((p) => p.trim()).filter(Boolean);
+    if (!paths.length || !folderBase) return '';
+    return (paths.length > 1 ? 'Folders: ' : 'Folder: ') + paths.map((p) => {
+      const url = folderBase + p.split('/').map(encodeURIComponent).join('/');
+      const label = p.replace(/^_\d{4}\//, '').split('/').join(' › ');
+      return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="Open ${escapeHtml(p).replace(/"/g, '&quot;')}">${escapeHtml(label)}</a>`;
+    }).join(' · ');
+  }
   let requirements = ['Required', 'Best practice'];
   let workflows = ['Open', 'Waiting', 'Awaiting review', 'Completed'];
   let sources = [];
@@ -849,7 +870,7 @@
     const filtered = applyFilters(allItems);
     const searched = !q ? filtered : filtered.filter((it) =>
       [it.item, it.whatToDo, it.notes, it.owner, it.reviewer, it.source, it.complianceArea,
-        it.frequency, it.frequencyDetail, it.waitingOn]
+        it.frequency, it.frequencyDetail, it.waitingOn, it.folder]
         .some((v) => String(v || '').toLowerCase().includes(q)));
     return sortRows(searched);
   }
@@ -1164,6 +1185,7 @@
             ${it.complianceArea ? `<span class="area-chip ${areaClass(it.complianceArea)}">${escapeHtml(it.complianceArea)}</span>` : ''}
             ${it.source ? `<span class="source-chip">${escapeHtml(it.source)}</span>` : ''}
           </div>
+          ${it.folder ? `<div class="cmp-folder">${folderLinks(it)}</div>` : ''}
         </div>
         <div class="cmp-mandated-cell" style="text-align:center;">
           <!-- Required / Best practice, never Yes/No: "No" reads as "this is
@@ -1395,6 +1417,7 @@
           // more likely to say yes/true.
           requirement: ['required', 'yes', 'true', 'y'].includes(reqRaw) ? 'Required' : 'Best practice',
           complianceArea: at(col('Compliance area', 'ComplianceArea')),
+          folder: at(col('Evidence folder', 'Folder')),
         });
       });
 
@@ -1456,7 +1479,7 @@
     const cols = ['Item', 'What to do', 'Due date', 'Frequency', 'Frequency detail',
       'Compliance area', 'Source', 'Requirement', 'Owner', 'Owner signed off',
       'Reviewer', 'Reviewer signed off', 'Status', 'Completed', 'Waiting on', 'Notes',
-      'Single sign-off', 'Single sign-off by', 'Single sign-off reason'];
+      'Single sign-off', 'Single sign-off by', 'Single sign-off reason', 'Evidence folder'];
     // RFC 4180 quoting — "What to do" and Notes are free text and routinely
     // contain commas and line breaks, which would otherwise break the columns.
     const cell = (v) => {
@@ -1481,6 +1504,7 @@
         it.singleSignoff ? 'Yes' : '',
         it.singleSignoff ? (it.singleSignoffBy || '') : '',
         it.singleSignoff ? (it.singleSignoffReason || '') : '',
+        it.folder || '',
       ].map(cell).join(','));
     });
     // BOM + CRLF so Excel opens it as UTF-8 instead of mangling characters.
@@ -1665,6 +1689,8 @@
     document.getElementById('d-due').value = it.dueDate || '';
     document.getElementById('d-source').value = it.source || '';
     document.getElementById('d-notes').value = it.notes || '';
+    document.getElementById('d-folder').value = it.folder || '';
+    document.getElementById('d-folder-links').innerHTML = folderLinks(it);
     document.getElementById('d-requirement').value = it.requirement || 'Best practice';
     // Rebuilt each open so a newly added area shows without a reload.
     document.getElementById('d-area').innerHTML =
@@ -1768,6 +1794,7 @@
       reviewer: document.getElementById('d-reviewer').value,
       requirement: document.getElementById('d-requirement').value,
       complianceArea: document.getElementById('d-area').value,
+      folder: document.getElementById('d-folder').value.trim(),
       // waitingOn is deliberately NOT sent. The field that set it was removed
       // from this form, and sanitizeComplianceFields only touches keys the body
       // actually names — so a save leaves any value already recorded alone
@@ -1881,6 +1908,7 @@
       if (Array.isArray(data.reviewers) && data.reviewers.length) reviewers = data.reviewers;
       if (Array.isArray(data.frequencies) && data.frequencies.length) frequencies = data.frequencies;
       if (Array.isArray(data.areas) && data.areas.length) areas = data.areas;
+      folderBase = String(data.folderBase || '');
       if (Array.isArray(data.requirements) && data.requirements.length) requirements = data.requirements;
       if (Array.isArray(data.workflows) && data.workflows.length) workflows = data.workflows;
       if (Array.isArray(data.sources)) sources = data.sources;

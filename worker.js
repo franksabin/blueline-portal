@@ -4258,6 +4258,76 @@ const COMPLIANCE_AREAS = [
 
 const COMPLIANCE_REQUIREMENTS = ['Required', 'Best practice'];
 
+// ---------- Evidence folders ----------
+// Where the supporting reports for an item are filed on the Compliance
+// SharePoint site. Stored per item as a path under Shared Documents, e.g.
+// "_2027/Trade Review/2027 Q1"; several folders are separated with "; ".
+// The app only links there. It never reads or creates the folders.
+const COMPLIANCE_FOLDER_BASE = 'https://bluelineadvisors.sharepoint.com/sites/BluelineCompliance/Shared%20Documents/';
+
+// First match wins, so specific names come before general ones. Used to fill in
+// the folder for items that have none; the stored value can be edited freely.
+const COMPLIANCE_FOLDER_RULES = [
+  [/adopt and distribute|compliance manual/i, ['Compliance Manual and Policies']],
+  [/quarterly compliance review/i, ['Annual Review', 'Calendar']],
+  [/year-end review memo/i, ['Annual Review', 'Business Continuity Plan']],
+  [/year-end review/i, ['Annual Review', 'Business Continuity Plan', 'Reg S-ID']],
+  [/operations review/i, ['Books and Records', 'Securities Pricing', 'Billing']],
+  [/advisory agreement|fee and billing/i, ['Billing']],
+  [/books and records/i, ['Books and Records']],
+  [/blotter|trading review/i, ['Trade Review', '13H']],
+  [/portfolio update|supervisory review/i, ['Supervisory Review of Client Objectives']],
+  [/custodian and third-party manager/i, ['Custodian Review', 'Third Party Review']],
+  [/marketing|website/i, ['Marketing Materials Review']],
+  [/email/i, ['Email Review']],
+  [/retirement plan/i, ['Retirement Plans']],
+  [/aml/i, ['AML']],
+  [/cybersecurity review|technology review/i, ['Annual Cyber and Tech Review', 'AI']],
+  [/cybersecurity|incident response/i, ['Annual Cyber and Tech Review']],
+  [/staff quarterly submissions/i, ['Employee Trading', 'Employee Attestation']],
+  [/holdings report/i, ['Employee Trading', 'Employee Attestation']],
+  [/13f/i, ['13F']],
+  [/n-px/i, ['N-PX']],
+  [/form adv|firm brochure/i, ['Annual Amendment']],
+  [/finra|iard|edgar|registration/i, ['IAR Review']],
+];
+
+// The 2026 folders sit at the top of the site under slightly different names;
+// from 2027 each year has its own "_YYYY" folder.
+const COMPLIANCE_FOLDER_2026_NAMES = { 'Books and Records': 'Client Books & Records Review' };
+
+// Quarterly evidence goes in a subfolder for the quarter REVIEWED, which is the
+// one named in the item, or else the quarter before the due date.
+function complianceReviewQuarter(item) {
+  const name = String(item.item || '');
+  const due = String(item.dueDate || '');
+  const year = Number(due.slice(0, 4));
+  const month = Number(due.slice(5, 7));
+  const named = name.match(/\bQ([1-4])(?:\s+(\d{4}))?\b/);
+  if (named) return `${named[2] || year} Q${named[1]}`;
+  if (item.frequency !== 'Quarterly' || /employee meeting/i.test(name)) return '';
+  const q = Math.floor((month - 1) / 3);
+  return q ? `${year} Q${q}` : `${year - 1} Q4`;
+}
+
+function defaultComplianceFolder(item) {
+  if (!isIsoDate(item.dueDate)) return '';
+  const rule = COMPLIANCE_FOLDER_RULES.find(([re]) => re.test(String(item.item || '')));
+  if (!rule) return '';
+  const year = Number(String(item.dueDate).slice(0, 4));
+  if (year < 2027) return rule[1].map((f) => COMPLIANCE_FOLDER_2026_NAMES[f] || f).join('; ');
+  const quarter = complianceReviewQuarter(item);
+  return rule[1].map((f) => `_${year}/${f}${quarter ? `/${quarter}` : ''}`).join('; ');
+}
+
+// Accepts either slash, tidies spacing, and drops empty, "." and ".." segments
+// so a stored path can only ever point inside the Compliance site.
+function normaliseComplianceFolder(raw) {
+  return String(raw || '').split(';')
+    .map((p) => p.split(/[\\/]/).map((x) => x.trim()).filter((x) => x && x !== '.' && x !== '..').join('/'))
+    .filter(Boolean).join('; ');
+}
+
 // Lowercased item name -> area, built from the seed. Used only to backfill
 // records written before complianceArea existed; new items carry their own.
 const COMPLIANCE_AREA_BY_ITEM = new Map(
@@ -4602,6 +4672,12 @@ function migrateComplianceItems(items) {
       next.waitingOn = '';
       changed = true;
     }
+    // Evidence folder: filled in once for items still open. Completed items are
+    // left blank, because where their evidence was filed isn't known here.
+    if (next.folder === undefined) {
+      next.folder = String(next.completedAt || '').trim() ? '' : defaultComplianceFolder(next);
+      changed = true;
+    }
     // "Jenn" and "Jennifer" must not coexist as separate values — a filter on
     // one would silently miss the other's items.
     ['owner', 'reviewer'].forEach((k) => {
@@ -4694,6 +4770,7 @@ function sanitizeComplianceFields(body, { requireCore = false } = {}) {
   if (body.source !== undefined) out.source = str(body.source, 100);
   if (body.notes !== undefined) out.notes = str(body.notes, 2000);
   if (body.waitingOn !== undefined) out.waitingOn = str(body.waitingOn, 200);
+  if (body.folder !== undefined) out.folder = normaliseComplianceFolder(str(body.folder, 500));
   if (body.complianceArea !== undefined) {
     const v = str(body.complianceArea, 60);
     // Rejected rather than coerced: a typo'd area would silently vanish from
@@ -4738,6 +4815,7 @@ async function handleAdminComplianceList(request, env, cors) {
     frequencies: COMPLIANCE_FREQUENCIES,
     areas: COMPLIANCE_AREAS,
     requirements: COMPLIANCE_REQUIREMENTS,
+    folderBase: COMPLIANCE_FOLDER_BASE,
     workflows: COMPLIANCE_WORKFLOW,
     // Source values come from the data rather than a fixed list — the set grows
     // as policies are added, and a hardcoded list would quietly omit new ones.
@@ -4778,6 +4856,7 @@ async function handleAdminComplianceCreate(request, env, cors) {
     updatedAt: null,
   };
   applyBestPracticeOwnership(base);
+  if (!base.folder) base.folder = defaultComplianceFolder(base);
   items.push(base);
 
   // Best-effort disaster-recovery mirror — see pushComplianceToSharePoint.
@@ -5135,6 +5214,7 @@ async function handleAdminComplianceImport(request, env, cors) {
     };
   });
   created.forEach(applyBestPracticeOwnership);
+  created.forEach((it) => { if (!it.folder) it.folder = defaultComplianceFolder(it); });
 
   const next = [...otherWorkspaces, ...kept, ...created];
   await saveComplianceItems(env, next);

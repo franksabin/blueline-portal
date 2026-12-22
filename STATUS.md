@@ -1437,6 +1437,14 @@ Client portal is untouched and keeps its own look.
       that due date. Dropping a series back to "One time" stops it growing but
       leaves generated dates alone, since deleting dated sign-off records would
       destroy evidence.
+  - **Evidence folder** (`folder`, added 2026-12-22): where an item's supporting
+    reports are filed, as a path under Shared Documents on the BluelineCompliance
+    site (`_2027/Trade Review/2027 Q1`; several are separated by `; `). Shown on
+    each row as a link, editable in the drawer, searchable, and in the export and
+    import. `defaultComplianceFolder()` fills it in from the item name
+    (`COMPLIANCE_FOLDER_RULES`) for open items that never had the field and for
+    new items created without one. Completed items are left blank. A cleared
+    value stays cleared. The app only links: it never reads or creates folders.
   - **One encrypted KV blob** (`compliance_items`), matching the `board_lists`
     pattern rather than a key per item: 128 items are read together every load, so
     per-item keys would mean 128 KV gets per request — enough to blow the
