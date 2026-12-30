@@ -65,6 +65,8 @@
     border-radius: var(--radius); padding: var(--sp-2) var(--sp-3);
     font-family: var(--font-sans); font-size: var(--fs-sm);
   }
+  .qv-main .qv-l { color: var(--navy); font-weight: var(--fw-semibold); }
+  #flt-row.hidden { display: none; }
   .qv:hover { border-color: var(--sky); }
   .qv.active { background: var(--navy); border-color: var(--navy); color: #fff; }
   .qv-n { font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
@@ -160,6 +162,38 @@
   .cmp-row.optional { background: var(--panel-subtle); }
   .cmp-row.optional .cmp-title { color: var(--muted); font-weight: 400; }
   .cmp-row.optional .btn.cmp-act { background: transparent; color: var(--muted); border-color: var(--border-strong); }
+  /* Quarterly: one checklist per quarter, one step open at a time. */
+  #qr-view, #an-view { max-width: 860px; }
+  .qr-state.late { color: var(--red); } .an-done { border-bottom: 1px solid var(--border); } .an-details { margin-top: var(--sp-3); }
+  .qr-late { display: block; width: 100%; text-align: left; border: 1px solid var(--red); background: var(--red-bg); color: var(--red); border-radius: var(--radius); padding: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-4); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+  .qr-q { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--sp-3); overflow: hidden; }
+  .qr-q-head, .qr-step-head { display: flex; align-items: center; gap: var(--sp-3); width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .qr-q-head { padding: var(--sp-4); }
+  .qr-q-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--navy); }
+  .qr-q-sub, .qr-q-due { font-size: var(--fs-sm); color: var(--muted); }
+  .qr-q.closed .qr-q-sub { color: var(--green); }
+  .qr-q-due { margin-left: auto; } .qr-q-due.late { color: var(--red); }
+  .qr-chev { width: 8px; height: 8px; flex: none; margin: 0 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+  [aria-expanded="true"] > .qr-chev { transform: rotate(-135deg); }
+  .qr-bar { height: 4px; background: var(--border); } .qr-bar i { display: block; height: 100%; background: var(--green); }
+  .qr-step { border-bottom: 1px solid var(--border); }
+  .qr-step.open { background: var(--sky-bg); }
+  .qr-step-head { padding: var(--sp-3) var(--sp-4); }
+  .qr-mark { width: 22px; height: 22px; flex: none; border: 2px solid var(--border-strong); border-radius: 6px; background: var(--panel); color: #fff; font-size: 14px; line-height: 18px; text-align: center; }
+  .done .qr-mark { background: var(--green); border-color: var(--green); }
+  .qr-title { font-weight: var(--fw-semibold); } .done:not(.open) .qr-title { color: var(--muted); font-weight: var(--fw-medium); }
+  .qr-state { margin-left: auto; font-size: var(--fs-sm); color: var(--muted); } .done .qr-state { color: var(--green); }
+  .qr-body { padding: 0 var(--sp-4) var(--sp-4) calc(var(--sp-4) + 22px + var(--sp-3)); }
+  .qr-body p { margin: 0 0 var(--sp-3); } .qr-body ul { margin: 0 0 var(--sp-3); padding-left: 1.2em; line-height: 1.6; }
+  .qr-folder { white-space: nowrap; }
+  .qr-text { width: 100%; margin-bottom: var(--sp-2); }
+  .qr-sign { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); margin-top: var(--sp-2); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
+  .qr-sign input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--green); }
+  .qr-sign em { margin-left: auto; font-style: normal; font-size: var(--fs-sm); color: var(--muted); }
+  .qr-sign.off { cursor: default; } .qr-sign.off:not(.on) { background: transparent; color: var(--muted); }
+  .qr-body .qr-note { margin: var(--sp-2) 0 0 var(--sp-3); padding-left: var(--sp-3); border-left: 3px solid var(--amber); font-size: var(--fs-sm); white-space: pre-wrap; }
+  .qr-finish { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
+  .qr-finish span { margin-right: auto; }
   .fj { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--sky); border-radius: var(--radius); margin-bottom: var(--sp-4); }
   .fj summary { cursor: pointer; padding: var(--sp-3) var(--sp-4); display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: center; list-style: none; }
   .fj summary::-webkit-details-marker { display: none; }
@@ -363,7 +397,7 @@
 
     <div class="view-toggle" id="view-toggle">
       <button type="button" data-view="dashboard">▤ Dashboard</button>
-      <button type="button" data-view="tracker" class="active">☰ Tracker</button>
+      <button type="button" data-view="tracker">☰ Tracker</button>
       <button type="button" data-view="calendar">▦ Calendar</button>
     </div>
 
@@ -385,6 +419,9 @@
     </div>
 
       <div class="qv-row">
+        <button type="button" class="qv qv-main" data-go="quarterly"><span class="qv-l">Quarterly</span></button>
+        <button type="button" class="qv qv-main" data-go="annual"><span class="qv-l">Annual</span></button>
+        <span class="qv-sep"></span>
         <button type="button" class="qv" data-qv="open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">Open</span></button>
         <button type="button" class="qv" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
         <button type="button" class="qv" data-qv="completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
@@ -417,6 +454,10 @@
     <div id="from-jenn"></div>
 
     <!-- ---------- Tracker ---------- -->
+    <!-- ---------- Quarterly and Annual checklists ---------- -->
+    <div id="qr-view"></div>
+    <div id="an-view" class="hidden"></div>
+
     <div id="track-view">
       <!-- Row 1: the questions asked most often, one click each. -->
 
@@ -638,6 +679,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
+<script src="/admin/quarterly.js?v=20261230-1"></script>
 <script>
   initShell('compliance');
 
@@ -669,7 +711,7 @@
   // Which frequencies actually repeat. Mirrors worker.js COMPLIANCE_FREQ_STEPS —
   // used only to word the hint under the dropdown; the server decides what recurs.
   const REPEATING = new Set(['weekly', 'monthly', 'quarterly', 'semi-annually', 'semi-annual', 'annually', 'annual']);
-  let currentView = 'tracker';
+  let currentView = 'quarterly';
   let trackerTab = 'open';        // 'open' | 'overdue' | 'completed'
   // The filter row. Empty means no filter. Year and quarter go by due date.
   const NO_FILTERS = { person: '', year: '', quarter: '', topic: '', req: '' };
@@ -1207,6 +1249,8 @@
   function actionButton(it) {
     if (!ME || isClosed(it)) return '';
     const id = escapeHtml(it.id);
+    // Quarterly reviews are signed step by step in the Quarterly section only.
+    if (qrIsReview(it)) return '<a class="btn btn-ghost btn-small" href="?view=quarterly">Open in Quarterly</a>';
     const main = `<button type="button" class="btn btn-primary btn-small cmp-act" data-id="${id}">Mark complete</button>`;
     const link = (cls, label) => `<button type="button" class="cmp-back ${cls}" data-id="${id}">${escapeHtml(label)}</button>`;
     if (!myTurn(it)) {
@@ -2009,15 +2053,21 @@
   function render() {
     renderFilterRow();
     renderTrackerFilters();
-    renderAlert(); // above the toggle, so it shows on every view
+    if (['quarterly', 'annual'].includes(currentView)) document.getElementById('cmp-alert').innerHTML = ''; // shows its own one-line overdue notice
+    else renderAlert(); // above the toggle, so it shows on every other view
+    document.getElementById('qr-view').classList.toggle('hidden', currentView !== 'quarterly');
+    document.getElementById('an-view').classList.toggle('hidden', currentView !== 'annual');
     document.getElementById('dash-view').classList.toggle('hidden', currentView !== 'dashboard');
     document.getElementById('track-view').classList.toggle('hidden', currentView !== 'tracker');
     document.getElementById('cal-view').classList.toggle('hidden', currentView !== 'calendar');
     document.querySelectorAll('#view-toggle button').forEach((b) =>
       b.classList.toggle('active', b.dataset.view === currentView));
     document.querySelectorAll('.qv').forEach((b) => b.classList.toggle('active',
-      currentView === 'calendar' ? b.id === 'qv-cal' : b.dataset.qv === activeQuickView()));
+      currentView === 'calendar' ? b.id === 'qv-cal' : b.dataset.go ? b.dataset.go === currentView : currentView === 'tracker' && b.dataset.qv === activeQuickView()));
+    document.getElementById('flt-row').classList.toggle('hidden', ['quarterly', 'annual'].includes(currentView));
     if (currentView === 'dashboard') renderDashboard();
+    else if (currentView === 'quarterly') renderQuarterly();
+    else if (currentView === 'annual') renderAnnual();
     else if (currentView === 'tracker') renderTracker();
     else { renderCalendar(); renderFromJenn(); }
   }
@@ -2115,6 +2165,7 @@
   document.getElementById('tr-search').addEventListener('input', renderTracker);
   document.getElementById('tr-export').addEventListener('click', exportTracker);
   document.getElementById('cmp-export').addEventListener('click', exportTracker);
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { currentView = b.dataset.go; render(); }));
   document.getElementById('qv-cal').addEventListener('click', () => { currentView = 'calendar'; render(); });
   document.getElementById('d-takeback').addEventListener('click', async (e) => {
     if (await takeBack(e.currentTarget)) closeDrawer();
@@ -2150,7 +2201,7 @@
   // ?view=dashboard|tracker|calendar so the views are linkable.
   (function applyUrlParams() {
     const v = new URLSearchParams(location.search).get('view');
-    if (['dashboard', 'tracker', 'calendar'].includes(v)) currentView = v;
+    if (['quarterly', 'annual', 'dashboard', 'tracker', 'calendar'].includes(v)) currentView = v;
   })();
 
   // ?item=<id> opens that item's drawer once the list has loaded — the unified

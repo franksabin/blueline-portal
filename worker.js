@@ -4873,6 +4873,39 @@ async function handleAdminComplianceCreate(request, env, cors) {
   return json({ item: withComplianceStatus(base), created: 1 }, 200, cors);
 }
 
+// The Quarterly section. Who signs each line of a quarter's review; every
+// report takes Jenn's sign-off, then Frank's final one, and only Jenn signs for
+// Frank's own activity ('' = either). Mirrors public/admin/quarterly.js.
+const REVIEW_STEPS = {
+  files: '', frankOwn: 'Jennifer',
+  tradesJenn: 'Jennifer', tradesFrank: 'Frank', staffJenn: 'Jennifer', staffFrank: 'Frank',
+  feesJenn: 'Jennifer', feesFrank: 'Frank', messagesJenn: 'Jennifer', messagesFrank: 'Frank',
+};
+const isStepReview = (item) => /^Quarterly compliance review/i.test(String(item.item || '')) && String(item.dueDate || '') >= '2027-01-01';
+const reviewUnsigned = (item) => Object.keys(REVIEW_STEPS).filter((k) => k !== 'files' && !(item.reviewChecks || {})[k]);
+const easternDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+
+// Signs or clears one line. Returns an error message, or '' once applied.
+function applyReviewStep(next, step, adminEmail) {
+  const key = String((step && step.key) || '');
+  const me = complianceSoloApprover(adminEmail);
+  if (!me) return 'Only Frank or Jenn can sign this';
+  if (!isStepReview(next) || !Object.hasOwn(REVIEW_STEPS, key)) return 'Unknown review step';
+  if (next.completedAt) return 'This quarter is finished. Reopen it first';
+  if (REVIEW_STEPS[key] && REVIEW_STEPS[key] !== me) return `Only ${REVIEW_STEPS[key] === 'Jennifer' ? 'Jenn' : 'Frank'} can sign this`;
+  const checks = { ...(next.reviewChecks || {}) };
+  if (step.done) {
+    if (key.endsWith('Frank') && !checks[key.replace(/Frank$/, 'Jenn')]) return 'Jenn signs before the final sign-off';
+    checks[key] = { by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) };
+  } else {
+    delete checks[key];
+    // The final sign-off relied on hers, so it goes too.
+    if (key.endsWith('Jenn')) delete checks[key.replace(/Jenn$/, 'Frank')];
+  }
+  next.reviewChecks = checks;
+  return '';
+}
+
 async function handleAdminComplianceUpdate(request, env, cors, id) {
   const adminEmail = await getAdminEmail(request, env);
   if (!adminEmail) return json({ error: 'Not authorized' }, 401, cors);
@@ -4899,6 +4932,19 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
 
   const next = { ...items[idx], ...fields, updatedAt: new Date().toISOString() };
   applyBestPracticeOwnership(next);
+  if (body.reviewStep !== undefined) {
+    const stepError = applyReviewStep(next, body.reviewStep, adminEmail);
+    if (stepError) return json({ error: stepError }, 400, cors);
+  }
+  if (isStepReview(items[idx]) && (body.complete || body.finishReview)) {
+    if (!body.finishReview || complianceSoloApprover(adminEmail) !== 'Frank') return json({ error: 'Frank finishes this in the Quarterly section' }, 400, cors);
+    if (reviewUnsigned(next).length) return json({ error: 'Every step must be signed before the quarter is finished' }, 400, cors);
+    const c = next.reviewChecks;
+    const last = (who) => Object.keys(REVIEW_STEPS).filter((k) => REVIEW_STEPS[k] === who).map((k) => c[k]).sort((a, b) => b.on.localeCompare(a.on))[0];
+    next.ownerCompleted = last('Frank').on; next.ownerCompletedBy = FRANK_ADMIN_EMAIL;
+    next.reviewerCompleted = last('Jennifer').on; next.reviewerCompletedBy = JENN_ADMIN_EMAIL;
+    next.completedAt = easternDay(); next.completedBy = adminEmail; next.singleSignoff = false;
+  }
   // Stamp who ticked each box, and clear the stamp when a box is unticked, so
   // the details view can always answer "who signed this off?".
   if (fields.ownerCompleted !== undefined) {
@@ -5215,6 +5261,11 @@ async function handleAdminComplianceImport(request, env, cors) {
     };
   });
   created.forEach(applyBestPracticeOwnership);
+  // Sign-offs already given on an open quarterly review survive an import.
+  created.forEach((it) => {
+    const old = dropped.find((x) => x.reviewChecks && x.item === it.item && x.dueDate === it.dueDate);
+    if (old) it.reviewChecks = old.reviewChecks;
+  });
   created.forEach((it) => { if (!it.folder) it.folder = defaultComplianceFolder(it); });
 
   const next = [...otherWorkspaces, ...kept, ...created];
