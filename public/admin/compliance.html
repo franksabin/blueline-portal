@@ -140,6 +140,24 @@
   .cmp-row:last-child { border-bottom: none; }
   .cmp-row:hover { background: var(--panel-subtle); }
   .cmp-sub > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  /* Simple layout. Remove this block to bring the extra controls back. */
+  #cmp-outlook, #cmp-refresh, #view-toggle, .qv-as, .cmp-searchrow .f-inline, #tr-allfilters, #tr-reset,
+  #tr-import, #tr-panel, #tr-chips, #tr-count, #cmp-alert, .cmp-searchrow #tr-export,
+  .freq-chip, .area-chip, .source-chip, #tr-head { display: none !important; }
+  .cmp-grid.cmp-row { grid-template-columns: minmax(0, 1fr) 190px 170px 80px; }
+  .cmp-group { padding: var(--sp-3) var(--sp-4) var(--sp-2); background: var(--panel-subtle); border-bottom: 1px solid var(--border);
+    font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); display: flex; gap: var(--sp-2);
+    width: 100%; text-align: left; border-left: 0; border-right: 0; border-top: 0; }
+  button.cmp-group { cursor: pointer; font-family: inherit; }
+  .cmp-group.late { color: var(--red); }
+  .cmp-group .n { color: var(--muted); font-weight: 400; }
+  .opt-chip { font-size: var(--fs-2xs); color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 0 var(--sp-2); }
+  /* Optional items sit back so required work stands out. */
+  .cmp-row.optional { background: var(--panel-subtle); }
+  .cmp-row.optional .cmp-title { color: var(--muted); font-weight: 400; }
+  .cmp-row.optional .cmp-act { background: transparent; color: var(--muted); border-color: var(--border-strong); }
+  .cmp-flow { font-size: var(--fs-sm); color: var(--muted); }
+  @media (max-width: 820px) { .cmp-grid.cmp-row { grid-template-columns: minmax(0, 1fr) 130px; } .cmp-flow { display: none; } }
   .cmp-title { font-weight: var(--fw-semibold); color: var(--text); }
   .cmp-row.done .cmp-title { text-decoration: line-through; color: var(--muted); }
   /* Who the item is with — the one thing to read at a glance. Same colours as
@@ -317,10 +335,11 @@
     <div class="page-head">
       <div>
         <h1>Compliance</h1>
-        <p class="sub">One person does the work and the other reviews it. If an item is your turn, it shows a button.</p>
+        <p class="sub">Do the work, save it to the folder, press the button.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
+        <button type="button" class="btn btn-ghost btn-small" id="cmp-export">Export</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-outlook" title="Outlook sync is off. Removes any compliance entries still on Frank's or Jennifer's Outlook calendars">Remove from Outlook</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-refresh">↻ Refresh</button>
       </div>
@@ -353,14 +372,12 @@
       </div>
     </div>
 
-    <!-- ---------- Tracker ---------- -->
-    <div id="track-view">
-      <!-- Row 1: the questions asked most often, one click each. -->
       <div class="qv-row">
         <button type="button" class="qv" data-qv="mywork"><span class="qv-n" id="qv-mywork-n">–</span><span class="qv-l">My turn</span></button>
         <button type="button" class="qv" data-qv="open" id="qv-open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">All open</span></button>
-        <button type="button" class="qv" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
+        <button type="button" class="qv hidden" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
         <button type="button" class="qv" data-qv="completed" id="qv-completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
+        <button type="button" class="qv" id="qv-cal"><span class="qv-l">Calendar</span></button>
         <!-- Owners are free-text names while logins are email addresses, so
              there is no reliable mapping from the signed-in user to Frank or
              Jennifer. Until there is, "my" is whoever is selected here. -->
@@ -368,6 +385,9 @@
           <select class="input" id="tr-viewas"></select>
         </label>
       </div>
+    <!-- ---------- Tracker ---------- -->
+    <div id="track-view">
+      <!-- Row 1: the questions asked most often, one click each. -->
 
       <!-- Row 2: search, the one filter used constantly, and the rest behind a panel. -->
       <div class="cmp-searchrow">
@@ -667,7 +687,11 @@
   };
   const STAGE_LABEL = { todo: 'To do', review: 'In review', finish: 'In review', done: 'Completed' };
   const STAGES = ['To do', 'In review', 'Completed'];
-  const turnOf = (it) => ({ todo: it.owner, review: it.reviewer, finish: it.reviewerRequired ? it.reviewer : it.owner }[stageOf(it)] || '');
+  // An unsigned item can be passed to the other person to work on. That signs
+  // nothing; the owner still finishes it.
+  const holderOf = (it) => (owners.includes(String(it.assignedTo || '').trim()) ? String(it.assignedTo).trim() : it.owner);
+  const passedOn = (it) => stageOf(it) === 'todo' && holderOf(it) !== it.owner;
+  const turnOf = (it) => ({ todo: holderOf(it), review: it.reviewer, finish: it.reviewerRequired ? it.reviewer : it.owner }[stageOf(it)] || '');
   // Every item from the server passes through here, so filters, counts, the
   // calendar and the export all use the same answer.
   const adopt = (it) => { it.awaiting = String(turnOf(it) || '').trim(); it.workflow = STAGE_LABEL[stageOf(it)]; return it; };
@@ -941,7 +965,7 @@
 
   // ---------- Filter control wiring ----------
   document.querySelectorAll('.qv').forEach((b) =>
-    b.addEventListener('click', () => applyQuickView(b.dataset.qv)));
+    b.dataset.qv && b.addEventListener('click', () => { currentView = 'tracker'; applyQuickView(b.dataset.qv); render(); }));
 
   // Changing who "my" refers to has to re-run whichever personal view is open,
   // or the list would keep showing the previous person's work under the new name.
@@ -1109,15 +1133,28 @@
     </div>`;
   }
 
+  let laterOpen = false;
+  // Who does it and who approves it, in words, with the date once signed.
+  const flowText = (it) => {
+    const day = (d) => (d ? ` <span class="cmp-signed">&check; ${escapeHtml(fmtDay(d).replace(/, \d{4}$/, ''))}</span>` : '');
+    return `${escapeHtml(shortName(it.owner))}${day(it.ownerCompleted)}`
+      + (passedOn(it) ? ` (passed to ${escapeHtml(shortName(holderOf(it)))})` : '')
+      + (it.reviewerRequired ? ` &rarr; ${escapeHtml(shortName(it.reviewer))} reviews${day(it.reviewerCompleted)}` : ' only');
+  };
+
   // The one button for this stage, or '' when it isn't the signed-in person's turn.
   function actionButton(it) {
     if (!myTurn(it)) return '';
     const stage = stageOf(it);
-    const label = stage === 'todo'
-      ? (it.reviewerRequired ? `Done, send to ${shortName(it.reviewer)}` : 'Mark complete')
-      : stage === 'review' ? 'Approve' : 'Mark complete';
-    return `<button type="button" class="btn btn-primary btn-small cmp-act" data-id="${escapeHtml(it.id)}">${escapeHtml(label)}</button>${
-      stage === 'review' ? `<button type="button" class="cmp-back" data-id="${escapeHtml(it.id)}">Send back</button>` : ''}`;
+    const id = escapeHtml(it.id);
+    const main = (label) => `<button type="button" class="btn btn-primary btn-small cmp-act" data-id="${id}">${escapeHtml(label)}</button>`;
+    const link = (cls, label) => `<button type="button" class="cmp-back ${cls}" data-id="${id}">${escapeHtml(label)}</button>`;
+    if (stage === 'todo') {
+      if (passedOn(it)) return `<button type="button" class="btn btn-primary btn-small cmp-act cmp-pass" data-id="${id}">Pass back to ${escapeHtml(shortName(it.owner))}</button>`;
+      const other = owners.find((o) => o !== ME);
+      return main(it.reviewerRequired ? 'Send for review' : 'Mark complete') + (other ? link('cmp-pass', `Pass to ${shortName(other)}`) : '');
+    }
+    return stage === 'review' ? main('Approve') + link('cmp-return', 'Send back') : main('Mark complete');
   }
 
   function statusCell(it) {
@@ -1155,7 +1192,7 @@
       ? `${rows.length} ${trackerTab === 'completed' ? 'completed' : 'open'} item${rows.length === 1 ? '' : 's'}`
       : `${rows.length} of ${total} ${trackerTab === 'completed' ? 'completed' : 'open'} items`;
     document.getElementById('tr-head').classList.toggle('hidden', !rows.length);
-    if (!rows.length) {
+    if (!rows.length && !(activeQuickView() === 'mywork' && allItems.some((it) => dueBits(it).overdue))) {
       // Name the period when one is filtering, otherwise "nothing matches that
       // search" is misleading when it was actually the date filter that emptied
       // the list — and the search box may well be empty.
@@ -1172,45 +1209,56 @@
       list.innerHTML = `<p class="empty" style="padding:var(--sp-4);">${msg}</p>`;
       return;
     }
-    list.innerHTML = rows.map((it) => {
+    const rowHtml = (it) => {
       const d = dueBits(it);
-      const closed = isClosed(it);
-      return `<div class="cmp-grid cmp-row ${closed ? 'done' : ''}" data-id="${escapeHtml(it.id)}">
+      return `<div class="cmp-grid cmp-row ${isClosed(it) ? 'done' : ''} ${it.requirement === 'Required' ? '' : 'optional'}" data-id="${escapeHtml(it.id)}">
         <div>
           <div class="cmp-title">${escapeHtml(it.item)}</div>
-          <!-- Tag order: when it's due, how often, which area, which policy. -->
           <div class="cmp-sub">
             <span class="due due-${d.state}">${escapeHtml(d.text)}</span>
-            <span class="freq-chip" title="${escapeHtml(it.frequencyDetail || freqLabel(it.frequency))}">${escapeHtml(freqLabel(it.frequency))}</span>
-            ${it.complianceArea ? `<span class="area-chip ${areaClass(it.complianceArea)}">${escapeHtml(it.complianceArea)}</span>` : ''}
-            ${it.source ? `<span class="source-chip">${escapeHtml(it.source)}</span>` : ''}
+            ${it.requirement === 'Required' ? '' : '<span class="opt-chip" title="Not required by rule">Optional</span>'}
           </div>
           ${it.folder ? `<div class="cmp-folder">${folderLinks(it)}</div>` : ''}
         </div>
-        <div class="cmp-mandated-cell" style="text-align:center;">
-          <!-- Required / Best practice, never Yes/No: "No" reads as "this is
-               unnecessary", when in fact the firm has chosen to do it — it just
-               isn't externally mandated. The column is headed Requirement, so
-               the words no longer collide with the Source chip beside it. -->
-          <span class="badge ${it.requirement === 'Required' ? 'badge-navy' : 'badge-gray'}"
-                title="${it.requirement === 'Required' ? 'Required by a governing document' : 'Not externally mandated — BlueLine has elected to do it'}">${escapeHtml(it.requirement || 'Best practice')}</span>
-        </div>
-        ${personCell(it, 'owner')}
-        ${personCell(it, 'reviewer')}
+        <div class="cmp-flow">${flowText(it)}</div>
         <div style="text-align:center;">${statusCell(it)}</div>
         <div class="cmp-details-cell" style="text-align:center;">
           <button type="button" class="btn btn-ghost btn-small cmp-details" data-id="${escapeHtml(it.id)}">Details</button>
         </div>
       </div>`;
-    }).join('');
+    };
+    // Late, then the next 30 days, then everything else folded away. A search
+    // shows every match.
+    const searching = !!document.getElementById('tr-search').value.trim();
+    if (trackerTab === 'completed') list.innerHTML = rows.map(rowHtml).join('');
+    else {
+      const days = (it) => { const n = dueBits(it).days; return n === null ? 9999 : n; };
+      const late = rows.filter((it) => days(it) < 0);
+      const soon = rows.filter((it) => days(it) >= 0 && days(it) <= 30);
+      const later = rows.filter((it) => days(it) > 30);
+      const open = laterOpen || searching;
+      const head = (label, items, cls) => (items.length ? `<div class="cmp-group ${cls}">${label} <span class="n">${items.length}</span></div>${items.map(rowHtml).join('')}` : '');
+      // Late items sitting with the other person still need to be seen here.
+      const other = activeQuickView() === 'mywork' ? allItems.filter((it) => !isClosed(it) && days(it) < 0 && !rows.includes(it)) : [];
+      const note = other.length ? `<button type="button" class="cmp-group late" id="cmp-other">${other.length} overdue with ${escapeHtml([...new Set(other.map((it) => shortName(turnOf(it))))].join(', '))} &rsaquo;</button>` : '';
+      list.innerHTML = note + head('Overdue', late, 'late') + head('Next 30 days', soon, '')
+        + (later.length ? `<button type="button" class="cmp-group" id="cmp-later" aria-expanded="${open}">${open ? '▾' : '▸'} Later <span class="n">${later.length}</span></button>${open ? later.map(rowHtml).join('') : ''}` : '');
+      const ob = document.getElementById('cmp-other');
+      if (ob) ob.addEventListener('click', () => applyQuickView('open'));
+      const lb = document.getElementById('cmp-later');
+      if (lb) lb.addEventListener('click', () => { laterOpen = !laterOpen; renderTracker(); });
+    }
 
     list.querySelectorAll('.cmp-details').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); openDrawerEdit(b.dataset.id); })
     );
-    list.querySelectorAll('.cmp-act').forEach((b) =>
+    list.querySelectorAll('.cmp-pass').forEach((b) =>
+      b.addEventListener('click', (e) => { e.stopPropagation(); passItem(b); })
+    );
+    list.querySelectorAll('.cmp-act:not(.cmp-pass)').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); advance(b); })
     );
-    list.querySelectorAll('.cmp-back').forEach((b) =>
+    list.querySelectorAll('.cmp-return').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); sendBack(b); })
     );
     list.querySelectorAll('.cmp-reopen').forEach((b) =>
@@ -1261,6 +1309,21 @@
       return saveStep(btn, { reviewerCompleted: todayIso(), complete: true }, `“${it.item}” is approved and complete.`);
     }
     return saveStep(btn, { complete: true }, `“${it.item}” is complete.`);
+  }
+
+  // Hand unfinished work to the other person, or back to the owner. No sign-off.
+  async function passItem(btn) {
+    const it = allItems.find((x) => x.id === btn.dataset.id);
+    if (!it || !myTurn(it) || stageOf(it) !== 'todo') return false;
+    const to = passedOn(it) ? it.owner : owners.find((o) => o !== ME);
+    const note = await askText(`Pass “${it.item}” to ${shortName(to)}?\n\nThis does not sign anything off. What is left to do? (Saved in Notes.)`, { okLabel: `Pass to ${shortName(to)}` });
+    if (note === null) return false;
+    const body = { assignTo: to };
+    if (note.trim()) {
+      body.notes = [`${shortName(ME)} to ${shortName(to)}, ${fmtDay(todayIso())}: ${note.trim()}`, String(it.notes || '').trim()].filter(Boolean).join('\n');
+      if (body.notes.length > 2000) { setStatus('Notes are full. Shorten them in Details, then pass it on.'); return false; }
+    }
+    return saveStep(btn, body, `“${it.item}” is now with ${shortName(to)}. Nothing was signed off.`);
   }
 
   // Reviewer returns it to the owner. The reason is kept in the item's notes.
@@ -1789,6 +1852,9 @@
       // actually names — so a save leaves any value already recorded alone
       // rather than silently erasing it.
     };
+    // A new owner starts out holding the item.
+    const before = drawerMode === 'edit' ? allItems.find((x) => x.id === drawerId) : null;
+    if (before && before.owner !== payload.owner && owners.includes(payload.owner)) payload.assignTo = payload.owner;
     if (!payload.item) { setStatus('Item name is required.'); return; }
     if (!payload.dueDate) { setStatus('Due date is required.'); return; }
     const btn = document.getElementById('d-save');
@@ -1883,6 +1949,8 @@
     document.getElementById('cal-view').classList.toggle('hidden', currentView !== 'calendar');
     document.querySelectorAll('#view-toggle button').forEach((b) =>
       b.classList.toggle('active', b.dataset.view === currentView));
+    document.querySelectorAll('.qv').forEach((b) => b.classList.toggle('active',
+      currentView === 'calendar' ? b.id === 'qv-cal' : b.dataset.qv === activeQuickView()));
     if (currentView === 'dashboard') renderDashboard();
     else if (currentView === 'tracker') renderTracker();
     else renderCalendar();
@@ -1980,6 +2048,8 @@
   document.getElementById('cmp-new').addEventListener('click', openDrawerNew);
   document.getElementById('tr-search').addEventListener('input', renderTracker);
   document.getElementById('tr-export').addEventListener('click', exportTracker);
+  document.getElementById('cmp-export').addEventListener('click', exportTracker);
+  document.getElementById('qv-cal').addEventListener('click', () => { currentView = 'calendar'; render(); });
   document.getElementById('d-takeback').addEventListener('click', async (e) => {
     if (await takeBack(e.currentTarget)) closeDrawer();
   });
