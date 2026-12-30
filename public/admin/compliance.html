@@ -1280,15 +1280,14 @@
         </div>
       </div>`;
     };
-    // Everything on one page: late, next 30 days, later, then finished.
+    // Everything on one page: late, then open by due date, then finished.
     const days = (it) => { const n = dueBits(it).days; return n === null ? 9999 : n; };
     const live = rows.filter((it) => !isClosed(it));
     const done = rows.filter(isClosed).sort((a, b) =>
       String(b.completedAt || '').localeCompare(String(a.completedAt || '')) || String(a.item).localeCompare(String(b.item)));
     const head = (label, items, cls = '') => (items.length ? `<div class="cmp-group ${cls}">${label} <span class="n">${items.length}</span></div>${items.map(rowHtml).join('')}` : '');
     list.innerHTML = head('Overdue', live.filter((it) => days(it) < 0), 'late')
-      + head('Next 30 days', live.filter((it) => days(it) >= 0 && days(it) <= 30))
-      + head('Later', live.filter((it) => days(it) > 30))
+      + head('Open', live.filter((it) => days(it) >= 0))
       + head('Completed', done);
 
     list.querySelectorAll('.cmp-details').forEach((b) =>
