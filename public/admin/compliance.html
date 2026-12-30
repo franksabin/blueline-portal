@@ -305,7 +305,7 @@
   .cmp-solo-flag { margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); }
 
   .cmp-hint { font-size: var(--fs-xs); color: var(--muted); margin: 2px 0 0; }
-  .cmp-folder { font-size: var(--fs-xs); color: var(--muted); margin-top: 5px; overflow-wrap: anywhere; }
+  .cmp-folder { font-size: var(--fs-sm); color: var(--text); margin-top: 5px; overflow-wrap: anywhere; }
 
   /* Import preview */
   .import-list { max-height: 260px; overflow-y: auto; margin: var(--sp-3) 0; }
@@ -385,7 +385,6 @@
     </div>
 
       <div class="qv-row">
-        <button type="button" class="qv" data-qv="all"><span class="qv-n" id="qv-all-n">–</span><span class="qv-l">All</span></button>
         <button type="button" class="qv" data-qv="open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">Open</span></button>
         <button type="button" class="qv" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
         <button type="button" class="qv" data-qv="completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
@@ -652,17 +651,17 @@
   let areas = [];
   let folderBase = '';
 
-  // Links to an item's evidence folders on SharePoint. The leading year folder
-  // is dropped from the label (it is in the tooltip) to keep the row short.
+  // Links to an item's evidence folders on SharePoint. Shown on every row as
+  // "Save to" with the year, so nobody has to guess where the work goes.
   // escapeHtml() leaves quotes alone, so they are escaped separately in title.
   function folderLinks(it) {
     const paths = String(it.folder || '').split(';').map((p) => p.trim()).filter(Boolean);
     if (!paths.length || !folderBase) return '';
-    return (paths.length > 1 ? 'Folders: ' : 'Folder: ') + paths.map((p) => {
+    return (isClosed(it) ? 'Folder: ' : 'Save to: ') + paths.map((p) => {
       const url = folderBase + p.split('/').map(encodeURIComponent).join('/');
-      const label = p.replace(/^_\d{4}\//, '').split('/').join(' › ');
+      const label = p.replace(/^_(\d{4})\//, '$1/').split('/').join(' › ');
       return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="Open ${escapeHtml(p).replace(/"/g, '&quot;')}">${escapeHtml(label)}</a>`;
-    }).join(' · ');
+    }).join('  ·  ');
   }
   let requirements = ['Required', 'Best practice'];
   let workflows = ['To do', 'In review', 'Completed'];
@@ -671,7 +670,7 @@
   // used only to word the hint under the dropdown; the server decides what recurs.
   const REPEATING = new Set(['weekly', 'monthly', 'quarterly', 'semi-annually', 'semi-annual', 'annually', 'annual']);
   let currentView = 'tracker';
-  let trackerTab = 'all';         // 'all' | 'open' | 'overdue' | 'completed'
+  let trackerTab = 'open';        // 'open' | 'overdue' | 'completed'
   // The filter row. Empty means no filter. Year and quarter go by due date.
   const NO_FILTERS = { person: '', year: '', quarter: '', topic: '', req: '' };
   let flt = { ...NO_FILTERS };
@@ -1016,7 +1015,7 @@
     lastQuickView = 'open'; // reset returns to the default Open view
     filters = { ...FILTER_DEFAULTS };
     trackerPeriod = 'all';
-    trackerTab = 'all';
+    trackerTab = 'open';
     document.getElementById('tr-search').value = '';
     syncFilterControls();
     renderTracker();
@@ -1037,7 +1036,7 @@
 
   function quickViewCounts() {
     const rows = allItems.filter(matchesFilters);
-    return Object.fromEntries(['all', 'open', 'overdue', 'completed'].map((t) => [t, rows.filter((it) => inTab(it, t)).length]));
+    return Object.fromEntries(['open', 'overdue', 'completed'].map((t) => [t, rows.filter((it) => inTab(it, t)).length]));
   }
 
   function applyQuickView(id) { trackerTab = id; }
@@ -1280,7 +1279,7 @@
         </div>
       </div>`;
     };
-    // Everything on one page: late, then open by due date, then finished.
+    // late, then open by due date. Finished items have their own tab.
     const days = (it) => { const n = dueBits(it).days; return n === null ? 9999 : n; };
     const live = rows.filter((it) => !isClosed(it));
     const done = rows.filter(isClosed).sort((a, b) =>
@@ -1288,7 +1287,7 @@
     const head = (label, items, cls = '') => (items.length ? `<div class="cmp-group ${cls}">${label} <span class="n">${items.length}</span></div>${items.map(rowHtml).join('')}` : '');
     list.innerHTML = head('Overdue', live.filter((it) => days(it) < 0), 'late')
       + head('Open', live.filter((it) => days(it) >= 0))
-      + head('Completed', done);
+      + done.map(rowHtml).join('');
 
     list.querySelectorAll('.cmp-details').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); openDrawerEdit(b.dataset.id); })
