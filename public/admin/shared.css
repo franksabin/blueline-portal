@@ -1018,3 +1018,29 @@ body .topbar, body .footer { display: none; }
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
 }
+
+/* ---------- Compliance-only top bar ---------- */
+/* Set by COMPLIANCE_ONLY in shared.js. Turning that off restores the sidebar. */
+body.topbar-only .shell { flex-direction: column; }
+body.topbar-only .sidebar {
+  position: static; width: 100%; height: auto; min-height: 0; flex: 0 0 auto;
+  flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-5); overflow: visible;
+}
+body.topbar-only .sidebar-brand { border: 0; padding: 0; flex: 0 0 auto; }
+body.topbar-only .sidebar-brand img { width: 116px; max-width: 116px; }
+body.topbar-only .sidebar-nav { flex-direction: row; flex: 1 1 auto; justify-content: flex-end; padding: 0; margin: 0; }
+body.topbar-only .sidebar-nav a { padding: var(--sp-2) var(--sp-3); margin: 0; border: 0; }
+body.topbar-only .sidebar-nav a.nav-rest-start::before { display: none; }
+/* You are already on the active page, so only the other link shows. */
+body.topbar-only .sidebar-nav a.active { display: none; }
+body.topbar-only .sidebar-nav { order: 0; }
+body.topbar-only .sidebar-foot { border: 0; padding: 0; margin: 0; flex: 0 0 auto; }
+body.topbar-only .sidebar-foot .who { display: none; }
+body.topbar-only .sidebar-foot button { width: auto; }
+body.topbar-only .shell > main { width: 100%; max-width: 1240px; margin: 0 auto; }
+@media (max-width: 620px) {
+  body.topbar-only .sidebar { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); }
+  body.topbar-only .sidebar-brand img { width: 92px; max-width: 92px; }
+  body.topbar-only .sidebar-nav a .nav-icon { display: none; }
+}

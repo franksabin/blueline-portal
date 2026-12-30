@@ -865,6 +865,8 @@ function initShell(activePage, { navId } = {}) {
       if (savedFilter) ACTIVE_ADMIN_WORKSPACE = savedFilter;
     } catch { /* use the base workspace */ }
   }
+  // Two links don't need a sidebar: compliance-only mode uses a slim top bar.
+  document.body.classList.toggle('topbar-only', COMPLIANCE_ONLY);
   root.innerHTML = `
     <div class="sidebar-brand">
       <a href="${COMPLIANCE_ONLY ? '/admin/compliance.html' : '/admin/'}"><img src="/assets/wealthadvisorstransparentwhite.png" alt="BlueLine Advisors" /></a>
