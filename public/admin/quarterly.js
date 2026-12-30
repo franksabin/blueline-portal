@@ -35,7 +35,7 @@ function qrSteps(it) {
         q4 ? 'Quarterly and annual attestations, with holdings' : 'Quarterly attestations',
         'Billing file, agreements for the sampled accounts, and custodian fee debits', 'Email and text search results'] },
     { id: 'trades', title: 'Client trades', folder: 'Trade Review', signs: both('trades'),
-      line: 'Prices, allocation, staff trading ahead of clients, errors, late entries and large trader limits.' },
+      line: 'Prices, allocation, staff trading ahead of clients, errors and large trader limits.' },
     { id: 'staff', title: 'Staff trades and attestations', folder: 'Employee Trading', signs: both('staff'),
       line: q4 ? 'Personal trades, preclearance, attestations and annual holdings.' : 'Personal trades, preclearance and attestations.' },
     { id: 'fees', title: 'Client fees', folder: 'Billing', signs: both('fees'),
