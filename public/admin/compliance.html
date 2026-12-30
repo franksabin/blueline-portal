@@ -141,7 +141,7 @@
   .cmp-row:hover { background: var(--panel-subtle); }
   .cmp-sub > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   /* Simple layout. Remove this block to bring the extra controls back. */
-  #cmp-outlook, #cmp-refresh, #view-toggle, .qv-as, .cmp-searchrow .f-inline, #tr-allfilters, #tr-reset,
+  #d-solo, #cmp-outlook, #cmp-refresh, #view-toggle, .qv-as, .cmp-searchrow .f-inline, #tr-allfilters, #tr-reset,
   #tr-import, #tr-panel, #tr-chips, #tr-count, #cmp-alert, .cmp-searchrow #tr-export,
   .freq-chip, .area-chip, .source-chip, #tr-head { display: none !important; }
   .cmp-grid.cmp-row { grid-template-columns: minmax(0, 1fr) 190px 170px 80px; }
@@ -155,7 +155,7 @@
   /* Optional items sit back so required work stands out. */
   .cmp-row.optional { background: var(--panel-subtle); }
   .cmp-row.optional .cmp-title { color: var(--muted); font-weight: 400; }
-  .cmp-row.optional .cmp-act { background: transparent; color: var(--muted); border-color: var(--border-strong); }
+  .cmp-row.optional .btn.cmp-act { background: transparent; color: var(--muted); border-color: var(--border-strong); }
   .cmp-flow { font-size: var(--fs-sm); color: var(--muted); }
   @media (max-width: 820px) { .cmp-grid.cmp-row { grid-template-columns: minmax(0, 1fr) 130px; } .cmp-flow { display: none; } }
   .cmp-title { font-weight: var(--fw-semibold); color: var(--text); }
@@ -335,7 +335,7 @@
     <div class="page-head">
       <div>
         <h1>Compliance</h1>
-        <p class="sub">Do the work, save it to the folder, press the button.</p>
+        <p class="sub">Do the work, save it to the folder, mark it complete. Send it to the other person only if you want them to look.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
@@ -697,9 +697,11 @@
   const adopt = (it) => { it.awaiting = String(turnOf(it) || '').trim(); it.workflow = STAGE_LABEL[stageOf(it)]; return it; };
   // Who is signed in. Only Frank and Jennifer sign items off; anyone else sees
   // the list without buttons.
-  const ME = { 'fsabin@blueline-advisors.com': 'Frank', 'jyoung@blueline-advisors.com': 'Jennifer' }[
+  const NAMES_FULL = { 'fsabin@blueline-advisors.com': 'Frank', 'jyoung@blueline-advisors.com': 'Jennifer' };
+  const ME = NAMES_FULL[
     String((SESSION && SESSION.email) || '').toLowerCase()] || '';
   const myTurn = (it) => !!ME && !isClosed(it) && turnOf(it) === ME;
+  const NAMES = Object.fromEntries(Object.entries(NAMES_FULL).map(([k, v]) => [k, v === 'Jennifer' ? 'Jenn' : v]));
   const shortName = (n) => (n === 'Jennifer' ? 'Jenn' : String(n || ''));
   // NOT shared.js's fmtDate(): that does new Date(iso), which reads a date-only
   // string as UTC midnight and so renders the previous day in Eastern. Also must
@@ -1137,31 +1139,30 @@
   // Who does it and who approves it, in words, with the date once signed.
   const flowText = (it) => {
     const day = (d) => (d ? ` <span class="cmp-signed">&check; ${escapeHtml(fmtDay(d).replace(/, \d{4}$/, ''))}</span>` : '');
-    return `${escapeHtml(shortName(it.owner))}${day(it.ownerCompleted)}`
-      + (passedOn(it) ? ` (passed to ${escapeHtml(shortName(holderOf(it)))})` : '')
-      + (it.reviewerRequired ? ` &rarr; ${escapeHtml(shortName(it.reviewer))} reviews${day(it.reviewerCompleted)}` : ' only');
+    return `Owner: ${escapeHtml(shortName(it.owner))}${day(it.ownerCompleted)}`
+      + (it.reviewerRequired ? `<br>Reviewer: ${escapeHtml(shortName(it.reviewer))}${day(it.reviewerCompleted)}` : '');
   };
 
-  // The one button for this stage, or '' when it isn't the signed-in person's turn.
+  // Either person can close any item. A second look is a choice, not a gate:
+  // the record always says who closed it and whether a second person signed.
   function actionButton(it) {
-    if (!myTurn(it)) return '';
-    const stage = stageOf(it);
+    if (!ME || isClosed(it)) return '';
     const id = escapeHtml(it.id);
-    const main = (label) => `<button type="button" class="btn btn-primary btn-small cmp-act" data-id="${id}">${escapeHtml(label)}</button>`;
+    const main = `<button type="button" class="btn btn-primary btn-small cmp-act" data-id="${id}">Mark complete</button>`;
     const link = (cls, label) => `<button type="button" class="cmp-back ${cls}" data-id="${id}">${escapeHtml(label)}</button>`;
-    if (stage === 'todo') {
-      if (passedOn(it)) return `<button type="button" class="btn btn-primary btn-small cmp-act cmp-pass" data-id="${id}">Pass back to ${escapeHtml(shortName(it.owner))}</button>`;
-      const other = owners.find((o) => o !== ME);
-      return main(it.reviewerRequired ? 'Send for review' : 'Mark complete') + (other ? link('cmp-pass', `Pass to ${shortName(other)}`) : '');
+    if (!myTurn(it)) {
+      const who = turnOf(it);
+      return `<span class="cmp-with ${whoClass(who)}">With ${escapeHtml(shortName(who))}</span>` + link('cmp-act', 'Mark complete');
     }
-    return stage === 'review' ? main('Approve') + link('cmp-return', 'Send back') : main('Mark complete');
+    if (stageOf(it) === 'review') return main + link('cmp-return', `Send back to ${shortName(it.owner)}`);
+    return main + link('cmp-pass', `Send to ${shortName(owners.find((o) => o !== ME))}`);
   }
 
   function statusCell(it) {
     if (isClosed(it)) {
       return `<button type="button" class="badge badge-green cmp-reopen btn-link" data-id="${escapeHtml(it.id)}"
                 title="Completed ${escapeHtml(fmtDay(it.completedAt))}${it.singleSignoff ? ' without a second review' : ''}. Click to reopen.">Completed</button>`
-        + (it.singleSignoff ? '<div class="cmp-solo-flag" title="Completed without a second review">No second review</div>' : '');
+        + (it.singleSignoff ? `<div class="cmp-solo-flag" title="One sign-off, no second review">by ${escapeHtml(NAMES[String(it.singleSignoffBy || '').toLowerCase()] || 'one person')}</div>` : '');
     }
     const who = turnOf(it);
     return `<div class="cmp-stage">${STAGE_LABEL[stageOf(it)]}</div>${actionButton(it)
@@ -1294,21 +1295,18 @@
     }
   }
 
-  // The one button. Signs for the person whose turn it is and moves the item
-  // on: owner -> reviewer, or closed when there is nobody left to sign.
-  function advance(btn) {
+  // Mark complete. Signs for the person pressing it and closes the item. If the
+  // other person never signed, the server records it as a single sign-off.
+  async function advance(btn) {
     const it = allItems.find((x) => x.id === btn.dataset.id);
-    if (!it || !myTurn(it)) return false;
+    if (!it || !ME || isClosed(it)) return false;
+    if (!myTurn(it) && !(await askConfirm(`“${it.item}” is with ${shortName(turnOf(it))}. Mark it complete anyway?`, { okLabel: 'Mark complete' }))) return false;
     const stage = stageOf(it);
-    if (stage === 'todo') {
-      return it.reviewerRequired
-        ? saveStep(btn, { ownerCompleted: todayIso() }, `“${it.item}” is now with ${shortName(it.reviewer)} for review.`)
-        : saveStep(btn, { ownerCompleted: todayIso(), complete: true }, `“${it.item}” is complete.`);
-    }
-    if (stage === 'review') {
-      return saveStep(btn, { reviewerCompleted: todayIso(), complete: true }, `“${it.item}” is approved and complete.`);
-    }
-    return saveStep(btn, { complete: true }, `“${it.item}” is complete.`);
+    let body = { complete: true, singleSignoff: true, singleSignoffReason: '' };
+    if (stage === 'finish') body = { complete: true };
+    else if (stage === 'review' && it.reviewer === ME) body = { reviewerCompleted: todayIso(), complete: true };
+    else if (stage === 'todo' && it.owner === ME && !it.reviewerRequired) body = { ownerCompleted: todayIso(), complete: true };
+    return saveStep(btn, body, `“${it.item}” is complete.`);
   }
 
   // Hand unfinished work to the other person, or back to the owner. No sign-off.
@@ -1316,14 +1314,18 @@
     const it = allItems.find((x) => x.id === btn.dataset.id);
     if (!it || !myTurn(it) || stageOf(it) !== 'todo') return false;
     const to = passedOn(it) ? it.owner : owners.find((o) => o !== ME);
-    const note = await askText(`Pass “${it.item}” to ${shortName(to)}?\n\nThis does not sign anything off. What is left to do? (Saved in Notes.)`, { okLabel: `Pass to ${shortName(to)}` });
-    if (note === null) return false;
-    const body = { assignTo: to };
+    // Only the owner of an item with a reviewer can ask for a review; anything
+    // else is simply handed over.
+    const canReview = it.owner === ME && it.reviewerRequired && it.reviewer === to;
+    const answer = await askSend(it, to, canReview);
+    if (!answer) return false;
+    const { note, review } = answer;
+    const body = review ? { ownerCompleted: todayIso() } : { assignTo: to };
     if (note.trim()) {
       body.notes = [`${shortName(ME)} to ${shortName(to)}, ${fmtDay(todayIso())}: ${note.trim()}`, String(it.notes || '').trim()].filter(Boolean).join('\n');
       if (body.notes.length > 2000) { setStatus('Notes are full. Shorten them in Details, then pass it on.'); return false; }
     }
-    return saveStep(btn, body, `“${it.item}” is now with ${shortName(to)}. Nothing was signed off.`);
+    return saveStep(btn, body, `“${it.item}” is now with ${shortName(to)}${review ? ' for review' : ''}.`);
   }
 
   // Reviewer returns it to the owner. The reason is kept in the item's notes.
@@ -1909,6 +1911,32 @@
       document.addEventListener('keydown', onKey, true);
       document.body.appendChild(back);
       (field || back.querySelector('[data-act="ok"]')).focus();
+    });
+  }
+  // Send dialog: a note, then why it is being sent.
+  function askSend(it, to, canReview) {
+    return new Promise((resolve) => {
+      const back = document.createElement('div');
+      back.className = 'cmp-dialog-back';
+      back.innerHTML = `<div class="cmp-dialog" role="dialog" aria-modal="true"><p></p>
+        <textarea class="input" placeholder="Note (optional)"></textarea>
+        <div class="cmp-dialog-actions" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost btn-small" data-act="cancel">Cancel</button>
+          <button type="button" class="btn ${canReview ? 'btn-ghost' : 'btn-primary'} btn-small" data-act="work">${canReview ? 'More work needed' : 'Send'}</button>
+          ${canReview ? '<button type="button" class="btn btn-primary btn-small" data-act="review">Ready for review</button>' : ''}
+        </div></div>`;
+      back.querySelector('p').textContent = `Send “${it.item}” to ${shortName(to)}`;
+      const done = (v) => { document.removeEventListener('keydown', onKey, true); back.remove(); resolve(v); };
+      const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+      back.addEventListener('click', (e) => {
+        if (e.target === back) { done(null); return; }
+        const act = e.target.closest('[data-act]');
+        if (!act) return;
+        done(act.dataset.act === 'cancel' ? null : { note: back.querySelector('textarea').value, review: act.dataset.act === 'review' });
+      });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(back);
+      back.querySelector('textarea').focus();
     });
   }
   const askConfirm = (message, opts) => askDialog(message, opts);
