@@ -127,7 +127,7 @@
   /* One grid shared by the header strip and every row, so the four columns line
      up without a <table> (rows need to be clickable blocks, not cells). */
   .cmp-grid {
-    display: grid; grid-template-columns: 1fr 90px 92px 92px 104px 88px;
+    display: grid; grid-template-columns: 1fr 90px 92px 92px 150px 80px;
     align-items: center; gap: var(--sp-3);
   }
   .cmp-head {
@@ -141,10 +141,6 @@
   .cmp-row:hover { background: var(--panel-subtle); }
   .cmp-title { font-weight: var(--fw-semibold); color: var(--text); }
   .cmp-row.done .cmp-title { text-decoration: line-through; color: var(--muted); }
-  /* Signed off but not yet completed. Struck through like a finished item, but
-     NOT muted — the Complete button is still the outstanding action, and
-     greying the row would make it read as already dealt with. */
-  .cmp-row.signed .cmp-title { text-decoration: line-through; }
   /* Who the item is with — the one thing to read at a glance. Same colours as
      the calendar: Jennifer blue, Frank amber. */
   .cmp-with { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: var(--fs-sm);
@@ -152,10 +148,17 @@
   .cmp-with.who-jennifer { background: var(--sky-bg); color: var(--sky-dark); }
   .cmp-with.who-frank { background: var(--amber-bg); color: var(--amber); }
   .cmp-with.who-other { background: var(--gray-bg); color: var(--text); }
-  .cmp-assign { display: block; margin: 4px auto 0; font-size: var(--fs-sm); color: var(--muted);
+  /* One status, one button. The button only appears for the signed-in person
+     whose turn it is; everyone else sees who the item is with. */
+  .cmp-stage { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); margin-bottom: 5px; }
+  .cmp-act { white-space: normal; line-height: 1.25; }
+  .cmp-act.pending, .cmp-back.pending { opacity: .5; pointer-events: none; }
+  .cmp-back { display: block; margin: 6px auto 0; font-size: var(--fs-sm); color: var(--muted);
     background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
-  .cmp-assign:hover { color: var(--text); }
-  .cmp-assign.pending { opacity: .5; pointer-events: none; }
+  .cmp-back:hover { color: var(--text); }
+  .cmp-person { font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
+  .cmp-person.turn { font-weight: var(--fw-bold); }
+  .cmp-signed { font-size: var(--fs-xs); color: var(--green); white-space: nowrap; }
   /* In-page confirm/prompt. Replaces the browser's confirm() and prompt(),
      which some browsers (and embedded browser panes) block or auto-cancel. */
   .cmp-dialog-back { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 1000;
@@ -180,18 +183,6 @@
   .cmp-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; }
   .cmp-who { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 
-  /* The two check-offs. A real <button> with aria-pressed rather than a styled
-     checkbox: it carries its own accessible pressed state and keyboard handling. */
-  .ck {
-    width: 26px; height: 26px; padding: 0; border-radius: 50%; cursor: pointer;
-    border: 2px solid var(--border-strong); background: var(--panel); color: transparent;
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 14px; font-weight: 700; line-height: 1;
-    transition: background var(--transition), border-color var(--transition), color var(--transition);
-  }
-  .ck:hover { border-color: var(--sky); }
-  .ck.on { background: var(--green); border-color: var(--green); color: #fff; }
-  .ck.pending { opacity: 0.5; cursor: progress; }
   .cmp-na { color: var(--muted); font-size: var(--fs-sm); }
 
   .cmp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-4); margin-bottom: var(--sp-5); }
@@ -307,11 +298,12 @@
   @media (max-width: 1000px) {
     /* Mandated is reference detail, not a working column: it drops first and
        stays available in the drawer. */
-    .cmp-grid { grid-template-columns: 1fr 92px 92px 104px 88px; }
+    .cmp-grid { grid-template-columns: 1fr 80px 80px 150px 80px; }
     .cmp-head span:nth-child(2), .cmp-row .cmp-mandated-cell { display: none; }
   }
   @media (max-width: 820px) {
-    .cmp-grid { grid-template-columns: 1fr 70px 70px 92px; }
+    .cmp-grid { grid-template-columns: 1fr 130px; }
+    .cmp-head span:nth-child(3), .cmp-head span:nth-child(4), .cmp-row .cmp-cell { display: none; }
     .cmp-head span:nth-child(6), .cmp-row .cmp-details-cell { display: none; }
     .cmp-row { cursor: pointer; }
   }
@@ -324,7 +316,7 @@
     <div class="page-head">
       <div>
         <h1>Compliance</h1>
-        <p class="sub">The firm's compliance calendar (not synced to Outlook). Each open item shows who it's with; use “Send to …” to hand it to the other person. When both boxes are ticked the item is ready; press Complete to submit it. Use “Complete, no review” to close it without the second sign-off.</p>
+        <p class="sub">One person does the work and the other reviews it. If an item is your turn, it shows a button.</p>
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
@@ -364,12 +356,10 @@
     <div id="track-view">
       <!-- Row 1: the questions asked most often, one click each. -->
       <div class="qv-row">
-        <button type="button" class="qv" data-qv="open" id="qv-open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">Open</span></button>
-        <button type="button" class="qv" data-qv="completed" id="qv-completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
-        <span class="qv-sep" aria-hidden="true"></span>
-        <button type="button" class="qv" data-qv="mywork"><span class="qv-n" id="qv-mywork-n">–</span><span class="qv-l">My Work</span></button>
-        <button type="button" class="qv" data-qv="myreviews"><span class="qv-n" id="qv-myreviews-n">–</span><span class="qv-l">My Reviews</span></button>
+        <button type="button" class="qv" data-qv="mywork"><span class="qv-n" id="qv-mywork-n">–</span><span class="qv-l">My turn</span></button>
+        <button type="button" class="qv" data-qv="open" id="qv-open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">All open</span></button>
         <button type="button" class="qv" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
+        <button type="button" class="qv" data-qv="completed" id="qv-completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
         <!-- Owners are free-text names while logins are email addresses, so
              there is no reliable mapping from the signed-in user to Frank or
              Jennifer. Until there is, "my" is whoever is selected here. -->
@@ -428,7 +418,7 @@
               <option value="either" selected>Either</option>
               <option value="owner">Owner</option>
               <option value="reviewer">Reviewer</option>
-              <option value="assigned">With them now</option>
+              <option value="assigned">Their turn</option>
             </select>
           </div>
           <div class="f-field">
@@ -574,8 +564,12 @@
     <div class="drawer-section" id="d-signoff-section">
       <h3>Sign-off</h3>
       <dl class="dl" id="d-signoff"></dl>
-      <button type="button" class="btn btn-ghost btn-small hidden" id="d-solo"
-              title="Close without the other person's sign-off">Complete without second sign-off</button>
+      <div style="display:flex; gap:var(--sp-2); flex-wrap:wrap; margin-top:var(--sp-3);">
+        <button type="button" class="btn btn-ghost btn-small hidden" id="d-takeback"
+                title="Undo Done, before it is approved">Take back</button>
+        <button type="button" class="btn btn-ghost btn-small hidden" id="d-solo"
+                title="Close without the other person's approval">Complete, no review</button>
+      </div>
     </div>
   </div>
   <div class="drawer-foot">
@@ -618,7 +612,7 @@
     }).join(' · ');
   }
   let requirements = ['Required', 'Best practice'];
-  let workflows = ['Open', 'Waiting', 'Awaiting review', 'Completed'];
+  let workflows = ['To do', 'In review', 'Completed'];
   let sources = [];
   // Which frequencies actually repeat. Mirrors worker.js COMPLIANCE_FREQ_STEPS —
   // used only to word the hint under the dropdown; the server decides what recurs.
@@ -658,6 +652,30 @@
   }
 
   const isClosed = (it) => it.status === CLOSED;
+
+  // ---------- Whose turn ----------
+  // Read straight from the two sign-offs, so the stage can never disagree with
+  // the record: owner hasn't signed -> To do; owner has, reviewer hasn't -> In
+  // review. (`finish` only covers items signed by both under the old two-step
+  // screen, which still needed a separate Complete.)
+  const stageOf = (it) => {
+    if (isClosed(it)) return 'done';
+    if (!String(it.ownerCompleted || '').trim()) return 'todo';
+    if (it.reviewerRequired && !String(it.reviewerCompleted || '').trim()) return 'review';
+    return 'finish';
+  };
+  const STAGE_LABEL = { todo: 'To do', review: 'In review', finish: 'In review', done: 'Completed' };
+  const STAGES = ['To do', 'In review', 'Completed'];
+  const turnOf = (it) => ({ todo: it.owner, review: it.reviewer, finish: it.reviewerRequired ? it.reviewer : it.owner }[stageOf(it)] || '');
+  // Every item from the server passes through here, so filters, counts, the
+  // calendar and the export all use the same answer.
+  const adopt = (it) => { it.awaiting = String(turnOf(it) || '').trim(); it.workflow = STAGE_LABEL[stageOf(it)]; return it; };
+  // Who is signed in. Only Frank and Jennifer sign items off; anyone else sees
+  // the list without buttons.
+  const ME = { 'fsabin@blueline-advisors.com': 'Frank', 'jyoung@blueline-advisors.com': 'Jennifer' }[
+    String((SESSION && SESSION.email) || '').toLowerCase()] || '';
+  const myTurn = (it) => !!ME && !isClosed(it) && turnOf(it) === ME;
+  const shortName = (n) => (n === 'Jennifer' ? 'Jenn' : String(n || ''));
   // NOT shared.js's fmtDate(): that does new Date(iso), which reads a date-only
   // string as UTC midnight and so renders the previous day in Eastern. Also must
   // not shadow it — a duplicate top-level const would be a SyntaxError that
@@ -885,7 +903,6 @@
     if (trackerTab !== 'open') return '';
     if (trackerPeriod === 'overdue' && filters.employee === 'all') return 'overdue';
     if (filters.employee === who && filters.role === 'assigned' && trackerPeriod === 'all') return 'mywork';
-    if (filters.employee === who && filters.role === 'reviewer' && trackerPeriod === 'all') return 'myreviews';
     if (!filtersActive()) return 'open';
     return '';
   }
@@ -928,7 +945,7 @@
   // Changing who "my" refers to has to re-run whichever personal view is open,
   // or the list would keep showing the previous person's work under the new name.
   document.getElementById('tr-viewas').addEventListener('change', () => {
-    if (lastQuickView === 'mywork' || lastQuickView === 'myreviews') applyQuickView(lastQuickView);
+    if (lastQuickView === 'mywork') applyQuickView(lastQuickView);
     else renderTracker();
   });
 
@@ -995,11 +1012,6 @@
       completed: allItems.filter(isClosed).length,
       overdue: open.filter((it) => it.dueDate && String(it.dueDate) < today).length,
       mywork: open.filter((it) => isMyWork(it, who)).length,
-      // A subset of My Work: specifically the review queue, for answering
-      // "what is waiting for me to review" separately from "what do I owe".
-      myreviews: open.filter((it) => String(it.reviewer || '').trim() === who
-        && String(it.awaiting || '').trim() === who
-        && !String(it.reviewerCompleted || '').trim()).length,
     };
   }
 
@@ -1012,14 +1024,6 @@
     else if (id === 'completed') trackerTab = 'completed';
     else if (id === 'overdue') { trackerTab = 'open'; trackerPeriod = 'overdue'; }
     else if (id === 'mywork') { trackerTab = 'open'; filters.employee = who; filters.role = 'assigned'; }
-    else if (id === 'myreviews') {
-      trackerTab = 'open';
-      filters.employee = who;
-      filters.role = 'reviewer';
-      // The reviewer's queue is specifically what's waiting on them, which is
-      // exactly the Awaiting review stage.
-      filters.workflow = 'Awaiting review';
-    }
     syncFilterControls();
     renderTracker();
   }
@@ -1049,7 +1053,7 @@
     const chips = [];
     if (trackerPeriod !== 'all') chips.push({ k: 'period', label: PERIOD_LABELS[trackerPeriod] || (/^y\d{4}$/.test(trackerPeriod) ? `Due in ${trackerPeriod.slice(1)}` : trackerPeriod) });
     if (filters.employee !== 'all') {
-      const role = filters.role === 'either' ? 'owner or reviewer' : filters.role;
+      const role = filters.role === 'either' ? 'owner or reviewer' : filters.role === 'assigned' ? 'their turn' : filters.role;
       chips.push({ k: 'employee', label: `${filters.employee} (${role})` });
     } else if (filters.role !== 'either') {
       chips.push({ k: 'role', label: `Role: ${filters.role}` });
@@ -1091,42 +1095,39 @@
     return f || 'One time';
   }
 
-  function checkCell(it, role) {
-    const required = role === 'owner' ? true : it.reviewerRequired;
-    const who = role === 'owner' ? it.owner : it.reviewer;
-    if (!required) return `<div class="cmp-cell"><span class="cmp-who">—</span><span class="cmp-na" title="No reviewer needed">n/a</span></div>`;
-    const done = !!(role === 'owner' ? it.ownerCompleted : it.reviewerCompleted);
-    const date = role === 'owner' ? it.ownerCompleted : it.reviewerCompleted;
-    const title = done ? `Completed ${fmtDay(date)} — click to undo` : `Mark complete`;
+  function personCell(it, role) {
+    const isOwner = role === 'owner';
+    if (!isOwner && !it.reviewerRequired) return `<div class="cmp-cell"><span class="cmp-na" title="No reviewer needed">none</span></div>`;
+    const name = isOwner ? it.owner : it.reviewer;
+    const date = isOwner ? it.ownerCompleted : it.reviewerCompleted;
+    const stage = stageOf(it);
+    const turn = stage === (isOwner ? 'todo' : 'review');
     return `<div class="cmp-cell">
-      <span class="cmp-who">${escapeHtml(who || '')}</span>
-      <button type="button" class="ck ${done ? 'on' : ''}" data-id="${escapeHtml(it.id)}" data-role="${role}"
-              aria-pressed="${done}" title="${escapeHtml(title)}">&check;</button>
+      <span class="cmp-person ${turn ? 'turn' : ''}">${escapeHtml(shortName(name))}</span>
+      ${date ? `<span class="cmp-signed" title="${isOwner ? 'Done' : 'Approved'} ${escapeHtml(fmtDay(date))}">&check; ${escapeHtml(fmtDay(date).replace(/, \d{4}$/, ''))}</span>` : ''}
     </div>`;
   }
 
-  // Completing is now its own act rather than a side effect of ticking the
-  // last box, so the status cell carries the button that performs it. It only
-  // appears once every required sign-off is in — before that there is nothing
-  // legitimate to press, and an always-visible disabled button reads as broken.
+  // The one button for this stage, or '' when it isn't the signed-in person's turn.
+  function actionButton(it) {
+    if (!myTurn(it)) return '';
+    const stage = stageOf(it);
+    const label = stage === 'todo'
+      ? (it.reviewerRequired ? `Done, send to ${shortName(it.reviewer)}` : 'Mark complete')
+      : stage === 'review' ? 'Approve' : 'Mark complete';
+    return `<button type="button" class="btn btn-primary btn-small cmp-act" data-id="${escapeHtml(it.id)}">${escapeHtml(label)}</button>${
+      stage === 'review' ? `<button type="button" class="cmp-back" data-id="${escapeHtml(it.id)}">Send back</button>` : ''}`;
+  }
+
   function statusCell(it) {
     if (isClosed(it)) {
       return `<button type="button" class="badge badge-green cmp-reopen btn-link" data-id="${escapeHtml(it.id)}"
-                title="Completed ${escapeHtml(fmtDay(it.completedAt))}${it.singleSignoff ? ' with a single sign-off' : ''} — click to reopen">COMPLETE</button>`
-        + (it.singleSignoff ? '<div class="cmp-solo-flag" title="Completed without a second review">Single sign-off</div>' : '');
+                title="Completed ${escapeHtml(fmtDay(it.completedAt))}${it.singleSignoff ? ' without a second review' : ''}. Click to reopen.">Completed</button>`
+        + (it.singleSignoff ? '<div class="cmp-solo-flag" title="Completed without a second review">No second review</div>' : '');
     }
-    if (it.signedOff) {
-      return `<button type="button" class="btn btn-primary btn-small cmp-complete" data-id="${escapeHtml(it.id)}"
-                title="Both sign-offs are in — close this item">Complete</button>`;
-    }
-    // Open: who it's with, and one link to hand it to the other person.
-    const who = String(it.awaiting || it.owner || '').trim();
-    const other = (owners || ['Frank', 'Jennifer']).find((o) => o !== who) || '';
-    return `<span class="cmp-with ${whoClass(who)}" title="With ${escapeHtml(who)}">${escapeHtml(who.toUpperCase())}</span>${other
-      ? `<button type="button" class="cmp-assign" data-id="${escapeHtml(it.id)}" data-to="${escapeHtml(other)}">Send to ${escapeHtml(other)}</button>`
-      : ''}${it.reviewerRequired
-      ? `<button type="button" class="cmp-solo" data-id="${escapeHtml(it.id)}" title="Close without the second sign-off">Complete, no review</button>`
-      : ''}`;
+    const who = turnOf(it);
+    return `<div class="cmp-stage">${STAGE_LABEL[stageOf(it)]}</div>${actionButton(it)
+      || `<span class="cmp-with ${whoClass(who)}">With ${escapeHtml(shortName(who))}</span>`}`;
   }
 
   // Restrained, and never the only signal: the area name is always spelled out
@@ -1163,19 +1164,17 @@
       const msg = trackerTab === 'completed'
         ? (periodWord
             ? `Nothing completed${scope}.`
-            : 'Nothing completed yet. Tick both boxes on an item, then press Complete.')
-        : (allItems.length ? `Nothing open${scope} matches.` : 'No compliance items yet — use “Add item”.');
+            : 'Nothing completed yet.')
+        : (!allItems.length ? 'No compliance items yet. Use “Add item”.'
+          : activeQuickView() === 'mywork' && !document.getElementById('tr-search').value.trim()
+            ? 'Nothing is waiting on you.' : `Nothing open${scope} matches.`);
       list.innerHTML = `<p class="empty" style="padding:var(--sp-4);">${msg}</p>`;
       return;
     }
     list.innerHTML = rows.map((it) => {
       const d = dueBits(it);
       const closed = isClosed(it);
-      // Signed off by everyone but not yet completed: struck through so it
-      // reads as finished work, while staying in the open list because the
-      // Complete button is still the outstanding action.
-      const awaitingComplete = !closed && it.signedOff;
-      return `<div class="cmp-grid cmp-row ${closed ? 'done' : ''} ${awaitingComplete ? 'signed' : ''}" data-id="${escapeHtml(it.id)}">
+      return `<div class="cmp-grid cmp-row ${closed ? 'done' : ''}" data-id="${escapeHtml(it.id)}">
         <div>
           <div class="cmp-title">${escapeHtml(it.item)}</div>
           <!-- Tag order: when it's due, how often, which area, which policy. -->
@@ -1195,8 +1194,8 @@
           <span class="badge ${it.requirement === 'Required' ? 'badge-navy' : 'badge-gray'}"
                 title="${it.requirement === 'Required' ? 'Required by a governing document' : 'Not externally mandated — BlueLine has elected to do it'}">${escapeHtml(it.requirement || 'Best practice')}</span>
         </div>
-        ${checkCell(it, 'owner')}
-        ${checkCell(it, 'reviewer')}
+        ${personCell(it, 'owner')}
+        ${personCell(it, 'reviewer')}
         <div style="text-align:center;">${statusCell(it)}</div>
         <div class="cmp-details-cell" style="text-align:center;">
           <button type="button" class="btn btn-ghost btn-small cmp-details" data-id="${escapeHtml(it.id)}">Details</button>
@@ -1204,25 +1203,19 @@
       </div>`;
     }).join('');
 
-    list.querySelectorAll('.ck').forEach((b) =>
-      b.addEventListener('click', (e) => { e.stopPropagation(); toggleCheck(b); })
-    );
     list.querySelectorAll('.cmp-details').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); openDrawerEdit(b.dataset.id); })
     );
-    list.querySelectorAll('.cmp-complete').forEach((b) =>
-      b.addEventListener('click', (e) => { e.stopPropagation(); setComplete(b, true); })
+    list.querySelectorAll('.cmp-act').forEach((b) =>
+      b.addEventListener('click', (e) => { e.stopPropagation(); advance(b); })
     );
-    list.querySelectorAll('.cmp-assign').forEach((b) =>
-      b.addEventListener('click', (e) => { e.stopPropagation(); assignTo(b); })
-    );
-    list.querySelectorAll('.cmp-solo').forEach((b) =>
-      b.addEventListener('click', (e) => { e.stopPropagation(); completeAlone(b); })
+    list.querySelectorAll('.cmp-back').forEach((b) =>
+      b.addEventListener('click', (e) => { e.stopPropagation(); sendBack(b); })
     );
     list.querySelectorAll('.cmp-reopen').forEach((b) =>
       b.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (await askConfirm('Reopen this completed item?', { okLabel: 'Reopen' })) setComplete(b, false);
+        if (await askConfirm('Reopen this completed item? It goes back one step and needs signing off again.', { okLabel: 'Reopen' })) reopen(b);
       })
     );
     // Narrow screens hide the Details button, so the row itself opens the drawer.
@@ -1231,44 +1224,68 @@
     );
   }
 
-  // Closing (or reopening) an item. Ticking both boxes no longer does this on
-  // its own — it only records the sign-offs — so this is the single place an
-  // item actually moves to Completed. The server re-checks the sign-offs and
-  // refuses if they aren't in, so this can't be used to skip the review step.
-  async function setComplete(btn, complete) {
+  // Save a sign-off change, then redraw. Returns true if it saved.
+  async function saveStep(btn, body, message) {
     const it = allItems.find((x) => x.id === btn.dataset.id);
-    if (!it || btn.classList.contains('pending')) return;
+    if (!it || btn.classList.contains('pending')) return false;
     btn.classList.add('pending');
     try {
       const res = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
-        method: 'POST', body: JSON.stringify({ complete }),
+        method: 'POST', body: JSON.stringify(body),
       });
-      // Patch in place: completing no longer creates any other row, so there is
-      // nothing a full reload would pick up that this doesn't.
-      Object.assign(it, res.item);
+      Object.assign(it, adopt(res.item));
       render();
+      setStatus(message);
+      return true;
     } catch (err) {
-      btn.classList.remove('pending');
       setStatus(`Could not save: ${err.message}`);
+      return false;
+    } finally {
+      btn.classList.remove('pending');
     }
   }
 
-  // Hand the item to the other person. Changes who it's with; signs nothing.
-  async function assignTo(btn) {
+  // The one button. Signs for the person whose turn it is and moves the item
+  // on: owner -> reviewer, or closed when there is nobody left to sign.
+  function advance(btn) {
     const it = allItems.find((x) => x.id === btn.dataset.id);
-    if (!it || btn.classList.contains('pending')) return;
-    btn.classList.add('pending');
-    try {
-      const res = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
-        method: 'POST', body: JSON.stringify({ assignTo: btn.dataset.to }),
-      });
-      Object.assign(it, res.item);
-      render();
-      setStatus(`“${it.item}” is now with ${btn.dataset.to}.`);
-    } catch (err) {
-      btn.classList.remove('pending');
-      setStatus(`Could not send: ${err.message}`);
+    if (!it || !myTurn(it)) return false;
+    const stage = stageOf(it);
+    if (stage === 'todo') {
+      return it.reviewerRequired
+        ? saveStep(btn, { ownerCompleted: todayIso() }, `“${it.item}” is now with ${shortName(it.reviewer)} for review.`)
+        : saveStep(btn, { ownerCompleted: todayIso(), complete: true }, `“${it.item}” is complete.`);
     }
+    if (stage === 'review') {
+      return saveStep(btn, { reviewerCompleted: todayIso(), complete: true }, `“${it.item}” is approved and complete.`);
+    }
+    return saveStep(btn, { complete: true }, `“${it.item}” is complete.`);
+  }
+
+  // Reviewer returns it to the owner. The reason is kept in the item's notes.
+  async function sendBack(btn) {
+    const it = allItems.find((x) => x.id === btn.dataset.id);
+    if (!it || !myTurn(it)) return false;
+    const reason = await askText(`Send “${it.item}” back to ${shortName(it.owner)}?\n\nWhat needs fixing? (Saved in Notes.)`, { okLabel: 'Send back' });
+    if (reason === null) return false;
+    const entry = `Sent back by ${shortName(ME)}, ${fmtDay(todayIso())}${reason.trim() ? `: ${reason.trim()}` : '.'}`;
+    const notes = [entry, String(it.notes || '').trim()].filter(Boolean).join('\n');
+    if (notes.length > 2000) { setStatus('Notes are full. Shorten them in Details, then send it back.'); return false; }
+    return saveStep(btn, { ownerCompleted: '', notes }, `“${it.item}” is back with ${shortName(it.owner)}.`);
+  }
+
+  // Owner pressed Done too soon and it hasn't been approved yet.
+  function takeBack(btn) {
+    const it = allItems.find((x) => x.id === btn.dataset.id);
+    return it ? saveStep(btn, { ownerCompleted: '' }, `“${it.item}” is back with ${shortName(it.owner)}.`) : false;
+  }
+
+  // Reopening withdraws the last sign-off, so the item needs it again.
+  function reopen(btn) {
+    const it = allItems.find((x) => x.id === btn.dataset.id);
+    if (!it) return false;
+    const body = it.reviewerRequired ? { complete: false, reviewerCompleted: '' } : { complete: false, ownerCompleted: '' };
+    return saveStep(btn, body, `“${it.item}” is open again.`);
   }
 
   // Single sign-off close. A note is optional; the server refuses anyone but
@@ -1286,32 +1303,7 @@
         method: 'POST',
         body: JSON.stringify({ complete: true, singleSignoff: true, singleSignoffReason: reason.trim() }),
       });
-      Object.assign(it, res.item);
-      render();
-    } catch (err) {
-      btn.classList.remove('pending');
-      setStatus(`Could not save: ${err.message}`);
-    }
-  }
-
-  // Ticking writes today's date into that person's completion field (matching the
-  // workbook, where the bubble just reflects whether a date is present); unticking
-  // clears it. Status is derived server-side, so the response tells us whether the
-  // item has now closed and should move to Completed.
-  async function toggleCheck(btn) {
-    const it = allItems.find((x) => x.id === btn.dataset.id);
-    if (!it || btn.classList.contains('pending')) return;
-    const role = btn.dataset.role;
-    const field = role === 'owner' ? 'ownerCompleted' : 'reviewerCompleted';
-    const next = it[field] ? '' : todayIso();
-    btn.classList.add('pending');
-    try {
-      const res = await api(`/api/admin/compliance/${encodeURIComponent(it.id)}`, {
-        method: 'POST', body: JSON.stringify({ [field]: next }),
-      });
-      // Patch in place: a sign-off no longer generates any successor row.
-      Object.assign(it, res.item);
-      // Both boxes ticked leaves the item open and ready; Complete submits it.
+      Object.assign(it, adopt(res.item));
       render();
     } catch (err) {
       btn.classList.remove('pending');
@@ -1592,7 +1584,6 @@
   function calItemTitle(it) {
     if (isClosed(it)) return `${it.item} — completed`;
     if (it.awaiting) return `${it.item} — waiting on ${it.awaiting}`;
-    if (it.signedOff) return `${it.item} — signed off, ready to complete`;
     return it.item;
   }
 
@@ -1603,7 +1594,6 @@
     const keys = [
       ['who-frank', 'Frank'],
       ['who-jennifer', 'Jennifer'],
-      ['ready', 'Ready to complete'],
       ['done', 'Complete'],
       ['over', 'Overdue (red edge)'],
     ];
@@ -1716,23 +1706,17 @@
       const line = (label, date, by) => `<dt>${label}</dt><dd>${
         date ? `${escapeHtml(fmtDay(date))}${by ? ` <span class="cmp-signoff">by ${escapeHtml(by)}</span>` : ''}`
              : '<span class="cmp-signoff">Not yet</span>'}</dd>`;
-      // "Waiting on" is the whole point of the calendar's colour coding, so the
-      // drawer states it in words rather than leaving it to be inferred.
-      const waiting = isClosed(it)
-        ? ''
-        : `<dt>Waiting on</dt><dd>${it.awaiting
-            ? escapeHtml(it.awaiting)
-            : '<span class="cmp-signoff">Signed off — ready to complete</span>'}</dd>`;
+      const waiting = isClosed(it) ? '' : `<dt>With</dt><dd>${escapeHtml(shortName(turnOf(it)))}</dd>`;
       document.getElementById('d-signoff').innerHTML =
-        `<dt>Status</dt><dd><span class="badge ${isClosed(it) ? 'badge-green' : 'badge-amber'}">${isClosed(it) ? 'COMPLETE' : 'OPEN'}</span></dd>`
+        `<dt>Status</dt><dd><span class="badge ${isClosed(it) ? 'badge-green' : 'badge-amber'}">${STAGE_LABEL[stageOf(it)]}</span></dd>`
         + waiting
-        + line('Owner signed off', it.ownerCompleted, it.ownerCompletedBy)
+        + line('Done by owner', it.ownerCompleted, it.ownerCompletedBy)
         + (it.reviewerRequired
-            ? line('Reviewer signed off', it.reviewerCompleted, it.reviewerCompletedBy)
-            : '<dt>Reviewer signed off</dt><dd><span class="cmp-signoff">No reviewer — owner sign-off is enough</span></dd>')
+            ? line('Approved', it.reviewerCompleted, it.reviewerCompletedBy)
+            : '<dt>Approved</dt><dd><span class="cmp-signoff">No reviewer needed</span></dd>')
         + line('Completed', it.completedAt, it.completedBy)
         + (it.singleSignoff
-            ? `<dt>Single sign-off</dt><dd>Completed without a second review by ${escapeHtml(it.singleSignoffBy || it.completedBy || '')}`
+            ? `<dt>No second review</dt><dd>Completed without a second review by ${escapeHtml(it.singleSignoffBy || it.completedBy || '')}`
               + `<br><span class="cmp-signoff">Reason: ${escapeHtml(it.singleSignoffReason || '')}</span></dd>`
             : '');
     }
@@ -1740,7 +1724,11 @@
     const solo = document.getElementById('d-solo');
     solo.dataset.id = it.id || '';
     solo.classList.remove('pending');
-    solo.classList.toggle('hidden', drawerMode === 'new' || isClosed(it) || it.signedOff || !it.reviewerRequired);
+    solo.classList.toggle('hidden', drawerMode === 'new' || !ME || isClosed(it) || stageOf(it) === 'finish' || !it.reviewerRequired);
+    const tb = document.getElementById('d-takeback');
+    tb.dataset.id = it.id || '';
+    tb.classList.remove('pending');
+    tb.classList.toggle('hidden', drawerMode === 'new' || stageOf(it) !== 'review' || it.owner !== ME);
     // Only offered for a repeating item — otherwise clearing a monthly item means
     // deleting twelve rows one at a time.
     document.getElementById('d-delete-series')
@@ -1903,14 +1891,14 @@
     if (showStatus) setStatus('Refreshing…');
     try {
       const data = await api('/api/admin/compliance');
-      allItems = data.items || [];
+      allItems = (data.items || []).map(adopt);
       if (Array.isArray(data.owners) && data.owners.length) owners = data.owners;
       if (Array.isArray(data.reviewers) && data.reviewers.length) reviewers = data.reviewers;
       if (Array.isArray(data.frequencies) && data.frequencies.length) frequencies = data.frequencies;
       if (Array.isArray(data.areas) && data.areas.length) areas = data.areas;
       folderBase = String(data.folderBase || '');
       if (Array.isArray(data.requirements) && data.requirements.length) requirements = data.requirements;
-      if (Array.isArray(data.workflows) && data.workflows.length) workflows = data.workflows;
+      workflows = STAGES;
       if (Array.isArray(data.sources)) sources = data.sources;
       buildFilterOptions();
       sortItems();
@@ -1991,6 +1979,9 @@
   document.getElementById('cmp-new').addEventListener('click', openDrawerNew);
   document.getElementById('tr-search').addEventListener('input', renderTracker);
   document.getElementById('tr-export').addEventListener('click', exportTracker);
+  document.getElementById('d-takeback').addEventListener('click', async (e) => {
+    if (await takeBack(e.currentTarget)) closeDrawer();
+  });
   document.getElementById('d-solo').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     await completeAlone(btn);
@@ -2031,6 +2022,8 @@
   // opening in the meeting drawer over there.
   (async function init() {
     await loadData();
+    // Open on what is waiting on the person signed in.
+    if (ME) applyQuickView('mywork');
     const wanted = new URLSearchParams(location.search).get('item');
     if (wanted && allItems.some((i) => i.id === wanted)) openDrawerEdit(wanted);
   })();
