@@ -569,7 +569,14 @@ function icon(name) {
 // page (the employee workspace filter, its saved-filter localStorage key, the
 // "leaving a filtered page" reset below) must key on `page`, never on the nav
 // id, or switching sides would look like leaving Contacts entirely.
-const NAV_ITEMS = [
+// Compliance-only mode (Dec 30, 2026): the portal is used only as the compliance
+// tool, so the other sections are hidden from the sidebar, along with contact
+// search, recent contacts and client notifications, and Home opens Compliance.
+// Nothing is deleted and direct links still work. Set to false to restore.
+const COMPLIANCE_ONLY = true;
+const COMPLIANCE_ONLY_NAV = new Set(['compliance', 'settings']);
+
+const ALL_NAV_ITEMS = [
   { id: 'compliance', href: '/admin/compliance.html', icon: 'shield', label: 'Compliance' },
   { id: 'dashboard', href: '/admin/', icon: 'home', label: 'Home' },
   { id: 'clients', page: 'contacts', href: '/admin/contacts.html', icon: 'users', label: 'Clients' },
@@ -579,6 +586,9 @@ const NAV_ITEMS = [
   { id: 'learning', href: '/admin/learning.html', icon: 'book', label: 'Learning' },
   { id: 'settings', href: '/admin/settings.html', icon: 'settings', label: 'Settings' },
 ];
+const NAV_ITEMS = COMPLIANCE_ONLY
+  ? ALL_NAV_ITEMS.filter((n) => COMPLIANCE_ONLY_NAV.has(n.id))
+  : ALL_NAV_ITEMS;
 
 // ---------- Onboarding submission presentation ----------
 // One renderer for a wizard submission, shared by the Onboarding page's detail
@@ -857,11 +867,11 @@ function initShell(activePage, { navId } = {}) {
   }
   root.innerHTML = `
     <div class="sidebar-brand">
-      <a href="/admin/"><img src="/assets/wealthadvisorstransparentwhite.png" alt="BlueLine Advisors" /></a>
+      <a href="${COMPLIANCE_ONLY ? '/admin/compliance.html' : '/admin/'}"><img src="/assets/wealthadvisorstransparentwhite.png" alt="BlueLine Advisors" /></a>
     </div>
-    <div class="sidebar-search">
+    ${COMPLIANCE_ONLY ? '' : `<div class="sidebar-search">
       <button type="button" id="shell-search-btn"><span class="nav-icon">${icon('search')}</span>Search<span class="kbd">Ctrl K</span></button>
-    </div>
+    </div>`}
     <nav class="sidebar-nav">
       ${NAV_ITEMS.map((n, i) => {
         const cls = [
@@ -872,10 +882,10 @@ function initShell(activePage, { navId } = {}) {
         return `<a href="${n.href}" data-nav-id="${n.id}" data-nav-page="${n.page || n.id}" class="${cls}"><span class="nav-icon">${icon(n.icon)}</span>${n.label}</a>`;
       }).join('')}
     </nav>
-    ${recentSidebarHtml()}
+    ${COMPLIANCE_ONLY ? '' : `${recentSidebarHtml()}
     <div class="sidebar-notif">
       <button type="button" id="shell-notif-btn"><span class="nav-icon">${icon('bell')}</span>Notifications<span class="notif-badge hidden" id="notif-badge"></span></button>
-    </div>
+    </div>`}
     <div class="sidebar-foot">
       <div class="who">${escapeHtml(SESSION.email || '')}</div>
       <button type="button" id="shell-logout-btn">Log out</button>
@@ -889,9 +899,9 @@ function initShell(activePage, { navId } = {}) {
     } catch { /* network errors don't block local logout */ }
     logoutLocal();
   });
-  document.getElementById('shell-search-btn').addEventListener('click', openPalette);
+  if (!COMPLIANCE_ONLY) document.getElementById('shell-search-btn').addEventListener('click', openPalette);
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    if (!COMPLIANCE_ONLY && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openPalette();
     }
@@ -900,9 +910,9 @@ function initShell(activePage, { navId } = {}) {
       closeNotifPanel();
     }
   });
-  document.getElementById('shell-notif-btn').addEventListener('click', toggleNotifPanel);
+  if (!COMPLIANCE_ONLY) document.getElementById('shell-notif-btn').addEventListener('click', toggleNotifPanel);
   loadWorkspaceContext(activePage);
-  refreshNotifications(); // badge appears once loaded; fire-and-forget
+  if (!COMPLIANCE_ONLY) refreshNotifications(); // badge appears once loaded; fire-and-forget
 }
 
 async function loadWorkspaceContext(activePage) {
@@ -950,6 +960,12 @@ async function loadWorkspaceContext(activePage) {
         if (EMPLOYEE_FILTER_PAGES.has(link.dataset.navPage)) return;
         link.addEventListener('click', () => localStorage.setItem(ADMIN_WORKSPACE_KEY, sharedOwner));
       });
+    }
+    // Only for admins who can open Compliance; anyone else is sent back to Home
+    // just below, so redirecting them here would loop.
+    if (COMPLIANCE_ONLY && activePage === 'dashboard' && hasSharedCompliance) {
+      location.replace('/admin/compliance.html');
+      return;
     }
     if (activePage === 'compliance' && !hasSharedCompliance) {
       location.replace('/admin/');
