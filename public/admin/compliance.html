@@ -1192,7 +1192,7 @@
       ? `${rows.length} ${trackerTab === 'completed' ? 'completed' : 'open'} item${rows.length === 1 ? '' : 's'}`
       : `${rows.length} of ${total} ${trackerTab === 'completed' ? 'completed' : 'open'} items`;
     document.getElementById('tr-head').classList.toggle('hidden', !rows.length);
-    if (!rows.length && !(activeQuickView() === 'mywork' && allItems.some((it) => dueBits(it).overdue))) {
+    if (!rows.length && !(activeQuickView() === 'mywork' && !document.getElementById('tr-search').value.trim() && allItems.some((it) => dueBits(it).overdue))) {
       // Name the period when one is filtering, otherwise "nothing matches that
       // search" is misleading when it was actually the date filter that emptied
       // the list — and the search box may well be empty.
@@ -1239,7 +1239,7 @@
       const open = laterOpen || searching;
       const head = (label, items, cls) => (items.length ? `<div class="cmp-group ${cls}">${label} <span class="n">${items.length}</span></div>${items.map(rowHtml).join('')}` : '');
       // Late items sitting with the other person still need to be seen here.
-      const other = activeQuickView() === 'mywork' ? allItems.filter((it) => !isClosed(it) && days(it) < 0 && !rows.includes(it)) : [];
+      const other = activeQuickView() === 'mywork' && !searching ? allItems.filter((it) => !isClosed(it) && days(it) < 0 && !rows.includes(it)) : [];
       const note = other.length ? `<button type="button" class="cmp-group late" id="cmp-other">${other.length} overdue with ${escapeHtml([...new Set(other.map((it) => shortName(turnOf(it))))].join(', '))} &rsaquo;</button>` : '';
       list.innerHTML = note + head('Overdue', late, 'late') + head('Next 30 days', soon, '')
         + (later.length ? `<button type="button" class="cmp-group" id="cmp-later" aria-expanded="${open}">${open ? '▾' : '▸'} Later <span class="n">${later.length}</span></button>${open ? later.map(rowHtml).join('') : ''}` : '');
