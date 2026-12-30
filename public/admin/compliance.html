@@ -143,7 +143,11 @@
   /* Simple layout. Remove this block to bring the extra controls back. */
   #d-solo, #cmp-outlook, #cmp-refresh, #view-toggle, .qv-as, .cmp-searchrow .f-inline, #tr-allfilters, #tr-reset,
   #tr-import, #tr-panel, #tr-chips, #tr-count, #cmp-alert, .cmp-searchrow #tr-export,
-  .freq-chip, .area-chip, .source-chip, #tr-head { display: none !important; }
+  .freq-chip, .source-chip, #tr-head { display: none !important; }
+  .flt-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); align-items: center; }
+  .flt-row select { width: auto; max-width: 100%; }
+  .flt-row select.on { border-color: var(--navy); font-weight: var(--fw-semibold); }
+  @media (max-width: 620px) { .flt-row select { flex: 1 1 45%; min-width: 0; } }
   .cmp-grid.cmp-row { grid-template-columns: minmax(0, 1fr) 190px 170px 80px; }
   .cmp-group { padding: var(--sp-3) var(--sp-4) var(--sp-2); background: var(--panel-subtle); border-bottom: 1px solid var(--border);
     font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); display: flex; gap: var(--sp-2);
@@ -381,10 +385,10 @@
     </div>
 
       <div class="qv-row">
-        <button type="button" class="qv" data-qv="mywork"><span class="qv-n" id="qv-mywork-n">–</span><span class="qv-l">My turn</span></button>
-        <button type="button" class="qv" data-qv="open" id="qv-open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">All open</span></button>
-        <button type="button" class="qv hidden" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
-        <button type="button" class="qv" data-qv="completed" id="qv-completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
+        <button type="button" class="qv" data-qv="all"><span class="qv-n" id="qv-all-n">–</span><span class="qv-l">All</span></button>
+        <button type="button" class="qv" data-qv="open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">Open</span></button>
+        <button type="button" class="qv" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
+        <button type="button" class="qv" data-qv="completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
         <button type="button" class="qv" id="qv-cal"><span class="qv-l">Calendar</span></button>
         <!-- Owners are free-text names while logins are email addresses, so
              there is no reliable mapping from the signed-in user to Frank or
@@ -392,6 +396,24 @@
         <label class="qv-as">Viewing as
           <select class="input" id="tr-viewas"></select>
         </label>
+      </div>
+      <div class="flt-row" id="flt-row">
+        <select class="input" id="fl-person" aria-label="Person"></select>
+        <select class="input" id="fl-year" aria-label="Year due"></select>
+        <select class="input" id="fl-quarter" aria-label="Quarter due">
+          <option value="">All quarters</option>
+          <option value="1">Q1 (due Jan–Mar)</option>
+          <option value="2">Q2 (due Apr–Jun)</option>
+          <option value="3">Q3 (due Jul–Sep)</option>
+          <option value="4">Q4 (due Oct–Dec)</option>
+        </select>
+        <select class="input" id="fl-topic" aria-label="Topic"></select>
+        <select class="input" id="fl-req" aria-label="Required or optional">
+          <option value="">Required and optional</option>
+          <option value="yes">Required</option>
+          <option value="no">Optional</option>
+        </select>
+        <button type="button" class="btn btn-ghost btn-small hidden" id="fl-clear">Clear filters</button>
       </div>
     <div id="from-jenn"></div>
 
@@ -649,7 +671,10 @@
   // used only to word the hint under the dropdown; the server decides what recurs.
   const REPEATING = new Set(['weekly', 'monthly', 'quarterly', 'semi-annually', 'semi-annual', 'annually', 'annual']);
   let currentView = 'tracker';
-  let trackerTab = 'open';        // 'open' | 'completed'
+  let trackerTab = 'all';         // 'all' | 'open' | 'overdue' | 'completed'
+  // The filter row. Empty means no filter. Year and quarter go by due date.
+  const NO_FILTERS = { person: '', year: '', quarter: '', topic: '', req: '' };
+  let flt = { ...NO_FILTERS };
   let trackerPeriod = 'all';      // 'all' | 'month' | 'quarter' | 'year' (by due date)
   let calCursor = null;           // first-of-month Date driving the calendar grid
   let drawerMode = 'edit';
@@ -864,41 +889,24 @@
 
   // Applies everything EXCEPT the free-text search, so search can be layered on
   // top and genuinely operate "within the currently filtered results".
+  const matchesFilters = (it) => {
+    const due = String(it.dueDate || '');
+    if (flt.person) {
+      // Open: owns it or has it now. Finished: owned it, or signed it.
+      const signed = [it.ownerCompletedBy, it.reviewerCompletedBy, it.completedBy].map((e) => NAMES_FULL[String(e || '').toLowerCase()]);
+      if (it.owner !== flt.person && !(isClosed(it) ? signed.includes(flt.person) : turnOf(it) === flt.person)) return false;
+    }
+    if (flt.year && due.slice(0, 4) !== flt.year) return false;
+    if (flt.quarter && String(Math.ceil(Number(due.slice(5, 7)) / 3)) !== flt.quarter) return false;
+    if (flt.topic && it.complianceArea !== flt.topic) return false;
+    if (flt.req && (it.requirement === 'Required') !== (flt.req === 'yes')) return false;
+    return true;
+  };
+  const inTab = (it, tab) => (tab === 'open' ? !isClosed(it)
+    : tab === 'overdue' ? !isClosed(it) && dueBits(it).overdue
+      : tab === 'completed' ? isClosed(it) : true);
   function applyFilters(list) {
-    const range = periodRange(trackerPeriod);
-    const today = todayIso();
-    return list.filter((it) => {
-      // Open/Completed tab.
-      if (trackerTab === 'completed' ? !isClosed(it) : isClosed(it)) return false;
-
-      // Due date. "Overdue" is its own rule rather than a range: it means
-      // before today AND not completed, so a completed late item is not overdue.
-      if (trackerPeriod === 'overdue') {
-        if (isClosed(it) || !it.dueDate || String(it.dueDate) >= today) return false;
-      } else if (range) {
-        const d = String(it.dueDate || '');
-        if (!d || d < range.from || d > range.to) return false;
-      }
-
-      // Employee + role. Role decides which field the name has to appear in;
-      // filtering on the name alone can't tell "my work" from "my reviews".
-      if (filters.employee !== 'all') {
-        const isOwner = String(it.owner || '').trim() === filters.employee;
-        const isReviewer = String(it.reviewer || '').trim() === filters.employee;
-        const match = filters.role === 'owner' ? isOwner
-          : filters.role === 'reviewer' ? isReviewer
-            : filters.role === 'assigned' ? (!isClosed(it) && String(it.awaiting || '').trim() === filters.employee)
-              : (isOwner || isReviewer);
-        if (!match) return false;
-      }
-
-      if (filters.requirement !== 'all' && String(it.requirement || '') !== filters.requirement) return false;
-      if (filters.frequency !== 'all' && String(it.frequency || '') !== filters.frequency) return false;
-      if (filters.area !== 'all' && String(it.complianceArea || '') !== filters.area) return false;
-      if (filters.source !== 'all' && String(it.source || '') !== filters.source) return false;
-      if (filters.workflow !== 'all' && String(it.workflow || '') !== filters.workflow) return false;
-      return true;
-    });
+    return list.filter((it) => inTab(it, trackerTab) && matchesFilters(it));
   }
 
   // Overdue first, oldest first — the thing most at risk leads. Then upcoming
@@ -930,19 +938,7 @@
     return sortRows(searched);
   }
 
-  // Which quick view the current filter combination corresponds to, so the
-  // active one can be highlighted. Derived from the filters rather than stored
-  // separately — otherwise changing a filter by hand would leave a quick view
-  // looking active while showing something else.
-  function activeQuickView() {
-    const who = viewAs();
-    if (trackerTab === 'completed' && !filtersActive()) return 'completed';
-    if (trackerTab !== 'open') return '';
-    if (trackerPeriod === 'overdue' && filters.employee === 'all') return 'overdue';
-    if (filters.employee === who && filters.role === 'assigned' && trackerPeriod === 'all') return 'mywork';
-    if (!filtersActive()) return 'open';
-    return '';
-  }
+  const activeQuickView = () => trackerTab;
 
   const viewAs = () => document.getElementById('tr-viewas').value;
 
@@ -982,8 +978,7 @@
   // Changing who "my" refers to has to re-run whichever personal view is open,
   // or the list would keep showing the previous person's work under the new name.
   document.getElementById('tr-viewas').addEventListener('change', () => {
-    if (lastQuickView === 'mywork') applyQuickView(lastQuickView);
-    else renderTracker();
+    renderTracker();
   });
 
   document.getElementById('tr-allfilters').addEventListener('click', (ev) => {
@@ -1021,7 +1016,7 @@
     lastQuickView = 'open'; // reset returns to the default Open view
     filters = { ...FILTER_DEFAULTS };
     trackerPeriod = 'all';
-    trackerTab = 'open';
+    trackerTab = 'all';
     document.getElementById('tr-search').value = '';
     syncFilterControls();
     renderTracker();
@@ -1041,29 +1036,27 @@
   }
 
   function quickViewCounts() {
-    const today = todayIso();
-    const open = allItems.filter((it) => !isClosed(it));
-    const who = viewAs();
-    return {
-      open: open.length,
-      completed: allItems.filter(isClosed).length,
-      overdue: open.filter((it) => it.dueDate && String(it.dueDate) < today).length,
-      mywork: open.filter((it) => isMyWork(it, who)).length,
-    };
+    const rows = allItems.filter(matchesFilters);
+    return Object.fromEntries(['all', 'open', 'overdue', 'completed'].map((t) => [t, rows.filter((it) => inTab(it, t)).length]));
   }
 
-  function applyQuickView(id) {
-    lastQuickView = id;
-    const who = viewAs();
-    filters = { ...FILTER_DEFAULTS };
-    trackerPeriod = 'all';
-    if (id === 'open') trackerTab = 'open';
-    else if (id === 'completed') trackerTab = 'completed';
-    else if (id === 'overdue') { trackerTab = 'open'; trackerPeriod = 'overdue'; }
-    else if (id === 'mywork') { trackerTab = 'open'; filters.employee = who; filters.role = 'assigned'; }
-    syncFilterControls();
-    renderTracker();
+  function applyQuickView(id) { trackerTab = id; }
+
+  function renderFilterRow() {
+    const opt = (v, label, cur) => `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    const years = [...new Set(allItems.map((it) => String(it.dueDate || '').slice(0, 4)).filter(Boolean))].sort();
+    const topics = [...new Set(allItems.map((it) => it.complianceArea).filter(Boolean))].sort();
+    document.getElementById('fl-person').innerHTML = opt('', 'Frank and Jenn', flt.person) + owners.map((o) => opt(o, shortName(o), flt.person)).join('');
+    document.getElementById('fl-year').innerHTML = opt('', 'All years', flt.year) + years.map((y) => opt(y, y, flt.year)).join('');
+    document.getElementById('fl-topic').innerHTML = opt('', 'All topics', flt.topic) + topics.map((t) => opt(t, t, flt.topic)).join('');
+    document.getElementById('fl-quarter').value = flt.quarter;
+    document.getElementById('fl-req').value = flt.req;
+    Object.keys(NO_FILTERS).forEach((k) => document.getElementById(`fl-${k}`).classList.toggle('on', !!flt[k]));
+    document.getElementById('fl-clear').classList.toggle('hidden', !Object.values(flt).some(Boolean));
   }
+  Object.keys(NO_FILTERS).forEach((k) =>
+    document.getElementById(`fl-${k}`).addEventListener('change', (e) => { flt[k] = e.target.value; render(); }));
+  document.getElementById('fl-clear').addEventListener('click', () => { flt = { ...NO_FILTERS }; render(); });
 
   // Push filter state into the controls, so quick views and Reset visibly move
   // the dropdowns rather than leaving them contradicting the list.
@@ -1172,7 +1165,7 @@
     const reviewOpen = last && allItems.some((it) => !isClosed(it) && /^Quarterly compliance review/i.test(it.item)
       && dayGap(last.dueDate, it.dueDate) >= 0 && dayGap(last.dueDate, it.dueDate) <= 45);
     const it = reviewOpen ? last : next;
-    const show = currentView === 'tracker' && trackerTab === 'open' && !document.getElementById('tr-search').value.trim();
+    const show = currentView === 'tracker' && trackerTab !== 'completed' && !Object.values(flt).some(Boolean) && !document.getElementById('tr-search').value.trim();
     if (!it || !show || !ME) { wrap.innerHTML = ''; return; }
     const got = isClosed(it);
     const d = dueBits(it);
@@ -1191,7 +1184,6 @@
   }
   const dayGap = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 
-  let laterOpen = false;
   // Who does it and who approves it, in words, with the date once signed.
   const personName = (email) => { const e = String(email || '').trim(); return NAMES[e.toLowerCase()] || e; };
   const flowText = (it) => {
@@ -1264,20 +1256,8 @@
       ? `${rows.length} ${trackerTab === 'completed' ? 'completed' : 'open'} item${rows.length === 1 ? '' : 's'}`
       : `${rows.length} of ${total} ${trackerTab === 'completed' ? 'completed' : 'open'} items`;
     document.getElementById('tr-head').classList.toggle('hidden', !rows.length);
-    if (!rows.length && !(activeQuickView() === 'mywork' && !document.getElementById('tr-search').value.trim() && allItems.some((it) => dueBits(it).overdue))) {
-      // Name the period when one is filtering, otherwise "nothing matches that
-      // search" is misleading when it was actually the date filter that emptied
-      // the list — and the search box may well be empty.
-      const periodWord = { month: 'this month', quarter: 'this quarter', year: 'this year' }[trackerPeriod]
-        || (/^y\d{4}$/.test(trackerPeriod) ? `in ${trackerPeriod.slice(1)}` : '');
-      const scope = periodWord ? ` due ${periodWord}` : '';
-      const msg = trackerTab === 'completed'
-        ? (periodWord
-            ? `Nothing completed${scope}.`
-            : 'Nothing completed yet.')
-        : (!allItems.length ? 'No compliance items yet. Use “Add item”.'
-          : activeQuickView() === 'mywork' && !document.getElementById('tr-search').value.trim()
-            ? 'Nothing is waiting on you.' : `Nothing open${scope} matches.`);
+    if (!rows.length) {
+      const msg = allItems.length ? 'Nothing matches these filters.' : 'No compliance items yet. Use “Add item”.';
       list.innerHTML = `<p class="empty" style="padding:var(--sp-4);">${msg}</p>`;
       return;
     }
@@ -1288,7 +1268,8 @@
           <div class="cmp-title">${escapeHtml(it.item)}</div>
           <div class="cmp-sub">
             <span class="due due-${d.state}">${escapeHtml(d.text)}</span>
-            ${it.requirement === 'Required' ? '' : '<span class="opt-chip" title="Not required by rule">Optional</span>'}
+            <span class="opt-chip">${it.requirement === 'Required' ? 'Required' : 'Optional'}</span>
+            ${it.complianceArea ? `<span class="area-chip ${areaClass(it.complianceArea)}">${escapeHtml(it.complianceArea)}</span>` : ''}
           </div>
           ${it.folder ? `<div class="cmp-folder">${folderLinks(it)}</div>` : ''}
         </div>
@@ -1299,27 +1280,16 @@
         </div>
       </div>`;
     };
-    // Late, then the next 30 days, then everything else folded away. A search
-    // shows every match.
-    const searching = !!document.getElementById('tr-search').value.trim();
-    if (trackerTab === 'completed') list.innerHTML = rows.map(rowHtml).join('');
-    else {
-      const days = (it) => { const n = dueBits(it).days; return n === null ? 9999 : n; };
-      const late = rows.filter((it) => days(it) < 0);
-      const soon = rows.filter((it) => days(it) >= 0 && days(it) <= 30);
-      const later = rows.filter((it) => days(it) > 30);
-      const open = laterOpen || searching;
-      const head = (label, items, cls) => (items.length ? `<div class="cmp-group ${cls}">${label} <span class="n">${items.length}</span></div>${items.map(rowHtml).join('')}` : '');
-      // Late items sitting with the other person still need to be seen here.
-      const other = activeQuickView() === 'mywork' && !searching ? allItems.filter((it) => !isClosed(it) && days(it) < 0 && !rows.includes(it)) : [];
-      const note = other.length ? `<button type="button" class="cmp-group late" id="cmp-other">${other.length} overdue with ${escapeHtml([...new Set(other.map((it) => shortName(turnOf(it))))].join(', '))} &rsaquo;</button>` : '';
-      list.innerHTML = note + head('Overdue', late, 'late') + head('Next 30 days', soon, '')
-        + (later.length ? `<button type="button" class="cmp-group" id="cmp-later" aria-expanded="${open}">${open ? '▾' : '▸'} Later <span class="n">${later.length}</span></button>${open ? later.map(rowHtml).join('') : ''}` : '');
-      const ob = document.getElementById('cmp-other');
-      if (ob) ob.addEventListener('click', () => applyQuickView('open'));
-      const lb = document.getElementById('cmp-later');
-      if (lb) lb.addEventListener('click', () => { laterOpen = !laterOpen; renderTracker(); });
-    }
+    // Everything on one page: late, next 30 days, later, then finished.
+    const days = (it) => { const n = dueBits(it).days; return n === null ? 9999 : n; };
+    const live = rows.filter((it) => !isClosed(it));
+    const done = rows.filter(isClosed).sort((a, b) =>
+      String(b.completedAt || '').localeCompare(String(a.completedAt || '')) || String(a.item).localeCompare(String(b.item)));
+    const head = (label, items, cls = '') => (items.length ? `<div class="cmp-group ${cls}">${label} <span class="n">${items.length}</span></div>${items.map(rowHtml).join('')}` : '');
+    list.innerHTML = head('Overdue', live.filter((it) => days(it) < 0), 'late')
+      + head('Next 30 days', live.filter((it) => days(it) >= 0 && days(it) <= 30))
+      + head('Later', live.filter((it) => days(it) > 30))
+      + head('Completed', done);
 
     list.querySelectorAll('.cmp-details').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); openDrawerEdit(b.dataset.id); })
@@ -1752,7 +1722,7 @@
       calCursor.toLocaleDateString([], { month: 'long', year: 'numeric' });
 
     const byDate = new Map();
-    for (const it of allItems) {
+    for (const it of allItems.filter(matchesFilters)) {
       if (!it.dueDate) continue;
       if (!byDate.has(it.dueDate)) byDate.set(it.dueDate, []);
       byDate.get(it.dueDate).push(it);
@@ -2039,6 +2009,8 @@
   }
 
   function render() {
+    renderFilterRow();
+    renderTrackerFilters();
     renderAlert(); // above the toggle, so it shows on every view
     document.getElementById('dash-view').classList.toggle('hidden', currentView !== 'dashboard');
     document.getElementById('track-view').classList.toggle('hidden', currentView !== 'tracker');
@@ -2189,8 +2161,6 @@
   // opening in the meeting drawer over there.
   (async function init() {
     await loadData();
-    // Open on what is waiting on the person signed in.
-    if (ME) applyQuickView('mywork');
     const wanted = new URLSearchParams(location.search).get('item');
     if (wanted && allItems.some((i) => i.id === wanted)) openDrawerEdit(wanted);
   })();
