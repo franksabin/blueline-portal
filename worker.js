@@ -4270,20 +4270,19 @@ const COMPLIANCE_FOLDER_BASE = 'https://bluelineadvisors.sharepoint.com/sites/Bl
 const COMPLIANCE_FOLDER_RULES = [
   [/adopt and distribute|compliance manual/i, ['Compliance Manual and Policies']],
   [/quarterly compliance review/i, ['Annual Review', 'Calendar', 'Trade Review', '13H', 'Email Review']],
-  [/year-end review memo/i, ['Annual Review']],
-  [/year-end review/i, ['Annual Review', 'Reg S-ID']],
-  [/operations review/i, ['Client Books & Records Review', 'Securities Pricing', 'Annual Fee Review']],
-  [/advisory agreement|annual fee/i, ['Annual Fee Review']],
-  [/billing/i, ['Client Billing']],
-  [/books and records/i, ['Client Books & Records Review']],
-  [/home office|remote office/i, ['Remote office review']],
+  [/year-end review memo/i, ['Annual Review', 'Business Continuity Plan']],
+  [/year-end review/i, ['Annual Review', 'Business Continuity Plan', 'Reg S-ID']],
+  [/operations review/i, ['Books and Records', 'Securities Pricing', 'Billing']],
+  [/advisory agreement|annual fee|billing/i, ['Billing']],
+  [/books and records/i, ['Books and Records']],
+  [/home office/i, ['Annual Cyber and Tech Review']],
   [/blotter|trading review/i, ['Trade Review', '13H']],
   [/portfolio update|supervisory review/i, ['Supervisory Review of Client Objectives']],
   [/custodian and third-party manager/i, ['Custodian Review', 'Third Party Review']],
   [/marketing|website/i, ['Marketing Materials Review']],
   [/email/i, ['Email Review']],
   [/retirement plan/i, ['Retirement Plans']],
-  [/aml/i, ['Compliance Manual and Policies']],
+  [/aml/i, ['AML']],
   [/cybersecurity review|technology review/i, ['Annual Cyber and Tech Review', 'AI']],
   [/cybersecurity|incident response/i, ['Annual Cyber and Tech Review']],
   [/staff quarterly submissions/i, ['Employee Trading', 'Employee Attestation']],
@@ -4295,7 +4294,8 @@ const COMPLIANCE_FOLDER_RULES = [
 ];
 
 // The 2026 folders sit at the top of the site; from 2027 each year has its own
-// "_YYYY" folder using the same names, plus Annual Review and Retirement Plans.
+// "_YYYY" folder. Names below are the final 2027 list (Frank, Dec 30, 2026).
+const COMPLIANCE_FOLDER_2026_NAMES = { 'Books and Records': 'Client Books & Records Review', Billing: 'Annual Fee Review' };
 
 // Quarterly evidence goes in a subfolder for the quarter REVIEWED, which is the
 // one named in the item, or else the quarter before the due date.
@@ -4316,7 +4316,7 @@ function defaultComplianceFolder(item) {
   const rule = COMPLIANCE_FOLDER_RULES.find(([re]) => re.test(String(item.item || '')));
   if (!rule) return '';
   const year = Number(String(item.dueDate).slice(0, 4));
-  if (year < 2027) return rule[1].join('; ');
+  if (year < 2027) return rule[1].map((f) => COMPLIANCE_FOLDER_2026_NAMES[f] || f).join('; ');
   const quarter = complianceReviewQuarter(item);
   return rule[1].map((f) => `_${year}/${f}${quarter ? `/${quarter}` : ''}`).join('; ');
 }
