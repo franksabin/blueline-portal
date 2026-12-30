@@ -695,7 +695,7 @@
     if (it.reviewerRequired && !String(it.reviewerCompleted || '').trim()) return 'review';
     return 'finish';
   };
-  const STAGE_LABEL = { todo: 'To do', review: 'In review', finish: 'In review', done: 'Completed' };
+  const STAGE_LABEL = { todo: 'To do', review: 'In review', finish: 'To do', done: 'Completed' };
   const STAGES = ['To do', 'In review', 'Completed'];
   // An unsigned item can be passed to the other person to work on. That signs
   // nothing; the owner still finishes it.
@@ -1193,7 +1193,19 @@
 
   let laterOpen = false;
   // Who does it and who approves it, in words, with the date once signed.
+  const personName = (email) => { const e = String(email || '').trim(); return NAMES[e.toLowerCase()] || e; };
   const flowText = (it) => {
+    // Finished items list only people who really signed. An assigned reviewer
+    // who never signed is not mentioned.
+    if (isClosed(it)) {
+      if (it.singleSignoff) {
+        const first = it.ownerCompleted && (it.ownerCompletedBy !== it.completedBy || it.ownerCompleted !== it.completedAt) ? `Done by ${escapeHtml(personName(it.ownerCompletedBy) || shortName(it.owner))}, ${escapeHtml(fmtDay(it.ownerCompleted))}` : '';
+        return first;
+      }
+      return [it.ownerCompleted ? `Done by ${escapeHtml(personName(it.ownerCompletedBy) || shortName(it.owner))}, ${escapeHtml(fmtDay(it.ownerCompleted))}` : '',
+        it.reviewerRequired && it.reviewerCompleted ? `Reviewed by ${escapeHtml(personName(it.reviewerCompletedBy) || shortName(it.reviewer))}, ${escapeHtml(fmtDay(it.reviewerCompleted))}` : '',
+      ].filter(Boolean).join('<br>');
+    }
     const day = (d) => (d ? ` <span class="cmp-signed">&check; ${escapeHtml(fmtDay(d).replace(/, \d{4}$/, ''))}</span>` : '');
     return `Owner: ${escapeHtml(shortName(it.owner))}${day(it.ownerCompleted)}`
       + (it.reviewerRequired ? `<br>Reviewer: ${escapeHtml(shortName(it.reviewer))}${day(it.reviewerCompleted)}` : '');
@@ -1216,9 +1228,11 @@
 
   function statusCell(it) {
     if (isClosed(it)) {
+      // Always the person who actually closed it, never the assigned names.
+      const by = personName(it.completedBy);
       return `<button type="button" class="badge badge-green cmp-reopen btn-link" data-id="${escapeHtml(it.id)}"
-                title="Completed ${escapeHtml(fmtDay(it.completedAt))}${it.singleSignoff ? ' without a second review' : ''}. Click to reopen.">Completed</button>`
-        + (it.singleSignoff ? `<div class="cmp-solo-flag" title="One sign-off, no second review">by ${escapeHtml(NAMES[String(it.singleSignoffBy || '').toLowerCase()] || 'one person')}</div>` : '');
+                title="Click to reopen">Completed</button>
+        <div class="cmp-solo-flag">${by ? `by ${escapeHtml(by)}, ` : ''}${escapeHtml(fmtDay(it.completedAt))}</div>`;
     }
     const who = turnOf(it);
     return `<div class="cmp-stage">${STAGE_LABEL[stageOf(it)]}</div>${actionButton(it)
@@ -1593,7 +1607,7 @@
     // export is the full record, not a screenshot of the columns on screen.
     const cols = ['Item', 'What to do', 'Due date', 'Frequency', 'Frequency detail',
       'Compliance area', 'Source', 'Requirement', 'Owner', 'Owner signed off',
-      'Reviewer', 'Reviewer signed off', 'Status', 'Completed', 'Waiting on', 'Notes',
+      'Reviewer', 'Reviewer signed off', 'Status', 'Completed', 'Completed by', 'Waiting on', 'Notes',
       'Single sign-off', 'Single sign-off by', 'Single sign-off reason', 'Evidence folder'];
     // RFC 4180 quoting — "What to do" and Notes are free text and routinely
     // contain commas and line breaks, which would otherwise break the columns.
@@ -1614,6 +1628,7 @@
         // filters use, so an export should be filterable the same way.
         it.workflow || (isClosed(it) ? 'Completed' : 'Open'),
         it.completedAt || '',
+        isClosed(it) ? personName(it.completedBy) : '',
         it.waitingOn || (isClosed(it) ? '' : (it.awaiting || '')),
         it.notes,
         it.singleSignoff ? 'Yes' : '',
@@ -1833,15 +1848,11 @@
       document.getElementById('d-signoff').innerHTML =
         `<dt>Status</dt><dd><span class="badge ${isClosed(it) ? 'badge-green' : 'badge-amber'}">${STAGE_LABEL[stageOf(it)]}</span></dd>`
         + waiting
-        + line('Done by owner', it.ownerCompleted, it.ownerCompletedBy)
-        + (it.reviewerRequired
-            ? line('Approved', it.reviewerCompleted, it.reviewerCompletedBy)
-            : '<dt>Approved</dt><dd><span class="cmp-signoff">No reviewer needed</span></dd>')
-        + line('Completed', it.completedAt, it.completedBy)
-        + (it.singleSignoff
-            ? `<dt>No second review</dt><dd>Completed without a second review by ${escapeHtml(it.singleSignoffBy || it.completedBy || '')}`
-              + `<br><span class="cmp-signoff">Reason: ${escapeHtml(it.singleSignoffReason || '')}</span></dd>`
-            : '');
+        + (!isClosed(it) || it.ownerCompleted ? line('Done', it.ownerCompleted, personName(it.ownerCompletedBy)) : '')
+        + (it.reviewerRequired && (!isClosed(it) || (it.reviewerCompleted && !it.singleSignoff))
+            ? line('Reviewed', it.reviewerCompleted, personName(it.reviewerCompletedBy)) : '')
+        + (isClosed(it) ? line('Completed', it.completedAt, personName(it.completedBy)) : '')
+        + (it.singleSignoff ? '<dt>Second review</dt><dd>None</dd>' : '');
     }
     document.getElementById('d-delete').classList.toggle('hidden', drawerMode === 'new');
     const solo = document.getElementById('d-solo');

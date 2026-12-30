@@ -3336,7 +3336,7 @@ async function pushComplianceToSharePoint(env, item) {
       Notes: [
         item.singleSignoff
           ? `[Single sign-off — completed without second review by ${item.singleSignoffBy || item.completedBy || 'unknown'} on ${item.completedAt || ''}. Reason: ${item.singleSignoffReason || ''}]`
-          : '',
+          : `[Completed by ${item.completedBy || 'unknown'} on ${item.completedAt || ''}]`,
         item.notes || '',
       ].filter(Boolean).join('\n'),
     };
