@@ -4891,7 +4891,7 @@ const REVIEW_STEPS = {
 const REVIEW_NEEDS = {
   ...Object.fromEntries(REVIEW_REPORTS.map((r) => [`${r}Jenn`, [`${r}Run`]])),
   finalFrank: REVIEW_REPORTS.map((r) => `${r}Jenn`),
-  frankOwn: REVIEW_REPORTS.map((r) => `${r}Jenn`),
+  frankOwn: [...REVIEW_REPORTS.map((r) => `${r}Jenn`), 'finalFrank'],
 };
 const isStepReview = (item) => /^Quarterly compliance review/i.test(String(item.item || '')) && String(item.dueDate || '') >= '2027-01-01';
 const reviewUnsigned = (item) => Object.keys(REVIEW_STEPS).filter((k) => k !== 'files' && !(item.reviewChecks || {})[k]);
@@ -4907,7 +4907,7 @@ function applyReviewStep(next, step, adminEmail) {
   if (REVIEW_STEPS[key] && REVIEW_STEPS[key] !== me) return `Only ${REVIEW_STEPS[key] === 'Jennifer' ? 'Jenn' : 'Frank'} can sign this`;
   const checks = { ...(next.reviewChecks || {}) };
   if (step.done) {
-    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : 'Jenn reviews all four reports first';
+    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank gives his final sign-off first' : 'Jenn reviews all four reports first';
     checks[key] = { by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) };
   } else {
     const clear = (k) => {
