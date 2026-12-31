@@ -36,7 +36,7 @@ function qrSteps(it) {
     { key: `${id}Jenn`, who: 'Jennifer', label: 'Reviewed it', needs: [`${id}Run`], wait: 'After Frank runs it' }] });
   const reviewed = QR_REPORTS.map((r) => `${r}Jenn`);
   return [
-    { id: 'files', title: 'Data from Jenn', files: true, signs: [{ key: 'files', who: 'Jennifer', label: 'Data is in the folder' }],
+    { id: 'files', title: 'Data from Jenn', files: true, signs: [{ key: 'files', who: 'Jennifer', label: 'Put the data in the folder' }],
       list: ['Client trade export and trade error file', 'Staff trade records and preclearance requests',
         q4 ? 'Quarterly and annual attestations, with holdings' : 'Quarterly attestations',
         'Billing file, agreements for the sampled accounts, and custodian fee debits', 'Email and text search results'] },
