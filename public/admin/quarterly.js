@@ -17,7 +17,7 @@ function qrQuarter(it) {
   const named = String(it.item).match(/\bQ([1-4])(?:\s+(\d{4}))?/);
   const q = named ? Number(named[1]) : (Math.floor((m - 1) / 3) || 4);
   const year = named && named[2] ? Number(named[2]) : (q > Math.ceil(m / 3) || (q === 4 && m <= 3) ? y - 1 : y);
-  return { q, year, label: `Q${q} ${year}` };
+  return { q, year, label: `Q${q} ${year}`, covers: `${COVERS[q]} ${year}` };
 }
 
 function qrFilesItem(it) {
@@ -107,7 +107,6 @@ function qrStepHtml(it, step, open) {
 
 function qrQuarterHtml(it, current) {
   const steps = qrSteps(it);
-  const { label } = qrQuarter(it);
   const closed = isClosed(it);
   const n = steps.filter((s) => qrDone(it, s)).length;
   const id = escapeHtml(it.id);
@@ -118,7 +117,7 @@ function qrQuarterHtml(it, current) {
   const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : `${n} of ${steps.length} done`;
   return `<div class="qr-q ${closed ? 'closed' : ''}">
     <button type="button" class="qr-q-head" data-id="${id}" aria-expanded="${open}">
-      <span class="qr-q-name">${escapeHtml(label)} review</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
+      <span class="qr-q-name">Quarterly review for ${escapeHtml(qrQuarter(it).covers)}</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
       <span class="qr-q-due ${d.overdue ? 'late' : ''}">${closed ? '' : escapeHtml(d.text)}</span><span class="qr-chev"></span>
     </button>
     ${open ? `<div class="qr-bar"><i style="width:${Math.round((closed ? 1 : n / steps.length) * 100)}%"></i></div>
@@ -126,7 +125,7 @@ function qrQuarterHtml(it, current) {
       <div class="qr-finish">
         <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : nextStep ? 'Check off every step to finish the quarter.' : 'Every step is signed.'}</span>
         <button type="button" class="btn btn-ghost btn-small qr-print" data-id="${id}">Print record</button>
-        ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${nextStep ? 'disabled' : ''}>Finish ${escapeHtml(label)}</button>`}
+        ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${nextStep ? 'disabled' : ''}>Finish review</button>`}
       </div>` : ''}
   </div>`;
 }
@@ -145,9 +144,9 @@ function qrWire(wrap) {
   on('.qr-sign input[data-key]', 'change', qrTick);
   on('.qr-close', 'click', async (el) => {
     const it = allItems.find((x) => x.id === el.dataset.id);
-    if (await askConfirm(`Finish ${qrQuarter(it).label}? The sign-offs are locked after this.`, { okLabel: 'Finish' })) {
+    if (await askConfirm(`Finish the review for ${qrQuarter(it).covers}? The sign-offs are locked after this.`, { okLabel: 'Finish' })) {
       delete qrOpenStep[it.id]; delete qrOpenQuarter[it.id];
-      saveStep(el, { finishReview: true }, `${qrQuarter(it).label} is finished.`);
+      saveStep(el, { finishReview: true }, `The review for ${qrQuarter(it).covers} is finished.`);
     }
   });
   on('.qr-print', 'click', (el) => qrPrint(allItems.find((x) => x.id === el.dataset.id)));
@@ -282,7 +281,7 @@ function anStepHtml(it, open) {
   const links = folderLinks(it);
   return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
     <button type="button" class="qr-step-head" data-id="${id}" aria-expanded="${open}">
-      <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item))}${it.requirement === 'Required' ? '' : ' <span class="an-code">(optional)</span>'}</span>
+      <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item, it.dueDate))}${it.requirement === 'Required' ? '' : ' <span class="an-code">(optional)</span>'}</span>
       <span class="qr-state ${d.overdue ? 'late' : ''}">${done ? 'Done' : `${escapeHtml(d.text)} · ${escapeHtml(anWho(it))}`}</span><span class="qr-chev"></span>
     </button>
     ${open ? `<div class="qr-body">${anWhatHtml(it.whatToDo)}${links ? `<p>${links}</p>` : ''}
@@ -330,7 +329,7 @@ async function anTick(box) {
 // are labeled and counted separately. Overdue work moves into the first
 // open period.
 let pdOpen = {}; let pdDone = {};
-const PD_MONTHS = { 1: 'January to March', 2: 'April to June', 3: 'July to September', 4: 'October and November', 5: 'December' };
+const PD_MONTHS = { 1: 'January to March', 2: 'April to June', 3: 'July to September', 4: 'October and November', 5: 'in December' };
 
 function pdOf(it) { // "2027-1" ... "2027-4", "2027-5" for year-end
   const [y, m] = String(it.dueDate || '').split('-').map(Number);
@@ -358,7 +357,7 @@ function pdHtml(key, list, open) {
   const next = soon ? `, next due ${dueBits(soon).text.replace(/^Due (?=[A-Z])/, '')}` : '';
   return `<div class="pd">
     <button type="button" class="pd-head" data-pd="${key}" aria-expanded="${open}">
-      <span class="pd-name">${pdName(key)}</span><span class="pd-sub">${PD_MONTHS[key.split('-')[1]]}</span>
+      <span class="pd-name">${pdName(key)}</span><span class="pd-sub">Due ${PD_MONTHS[key.split('-')[1]]}</span>
       <span class="pd-due">${todo.length ? `${counts}${escapeHtml(next)}` : 'All done'}</span><span class="qr-chev"></span></button>
     ${open ? `<div class="pd-body">
       ${owners.map((o) => group(shortName(o), todo.filter((it) => !both(it) && turnOf(it) === o))).join('')}

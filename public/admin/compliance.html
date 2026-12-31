@@ -694,7 +694,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
-<script src="/admin/quarterly.js?v=20261231-13"></script>
+<script src="/admin/quarterly.js?v=20261231-14"></script>
 <script>
   initShell('compliance');
 
@@ -780,10 +780,15 @@
     [/^(Quarterly compliance review|Form 13F filing) (\(Q[1-4][^)]*\)).*/i, '$1 $2'],
     [/^(Annual cybersecurity review|Annual operations review|Client portfolio exception review|Quarterly client portfolio update) \([^)]*\)$/i, '$1'],
   ];
-  function shortItem(name) {
+  // "Q" on this page always means when work is due, so the period an item covers
+  // is written out: "(Q4 2026)" shows as "for Oct–Dec 2026".
+  const COVERS = ['', 'Jan–Mar', 'Apr–Jun', 'Jul–Sep', 'Oct–Dec'];
+  function shortItem(name, due) {
     const n = String(name || '');
     const rule = SHORT_NAMES.find(([re]) => re.test(n));
-    return rule ? n.replace(rule[0], rule[1]) : n;
+    const year = Number(String(due || '').slice(0, 4));
+    return (rule ? n.replace(rule[0], rule[1]) : n).replace(/\s*\(Q([1-4])(?:\s+(\d{4}))?\)$/, (m, q, y) =>
+      ` for ${COVERS[q]}${y || year ? ` ${y || (q === '4' && !/-1[0-2]-/.test(due) ? year - 1 : year)}` : ''}`);
   }
 
   // ---------- Whose turn ----------
@@ -1343,7 +1348,7 @@
       const d = dueBits(it);
       return `<div class="cmp-grid cmp-row ${isClosed(it) ? 'done' : ''} ${it.requirement === 'Required' ? '' : 'optional'}" data-id="${escapeHtml(it.id)}">
         <div>
-          <div class="cmp-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item))}</div>
+          <div class="cmp-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item, it.dueDate))}</div>
           <div class="cmp-sub">
             <span class="due due-${d.state}">${escapeHtml(d.text)}</span>
             <span class="opt-chip">${it.requirement === 'Required' ? 'Required' : 'Optional'}</span>
