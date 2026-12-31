@@ -4877,13 +4877,15 @@ async function handleAdminComplianceCreate(request, env, cors) {
   return json({ item: withComplianceStatus(base), created: 1 }, 200, cors);
 }
 
-// The quarterly review. Jenn provides the data; Frank runs each of the four
-// reports and Jenn reviews it; Frank then gives one final sign-off on all four;
+// The quarterly review. Jenn provides the data, line by line; Frank runs each
+// report and Jenn reviews it; Frank then gives one final sign-off on all of them;
 // and Jenn alone gives the final sign-off on whatever concerns Frank himself.
 // '' = either may sign. Mirrors public/admin/quarterly.js.
-const REVIEW_REPORTS = ['trades', 'staff', 'fees', 'messages'];
+const REVIEW_DATA = ['dataAttest', 'dataStaff', 'dataTrades', 'dataFees', 'dataMessages', 'dataMarketing', 'dataWeb', 'dataChanges'];
+const REVIEW_REPORTS = ['trades', 'staff', 'fees', 'messages', 'marketing'];
 const REVIEW_STEPS = {
   files: '',
+  ...Object.fromEntries(REVIEW_DATA.map((k) => [k, 'Jennifer'])),
   ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Run`, 'Frank'], [`${r}Jenn`, 'Jennifer']])),
   finalFrank: 'Frank', frankOwn: 'Jennifer',
 };
@@ -4907,7 +4909,7 @@ function applyReviewStep(next, step, adminEmail) {
   if (REVIEW_STEPS[key] && REVIEW_STEPS[key] !== me) return `Only ${REVIEW_STEPS[key] === 'Jennifer' ? 'Jenn' : 'Frank'} can sign this`;
   const checks = { ...(next.reviewChecks || {}) };
   if (step.done) {
-    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank gives his final sign-off first' : 'Jenn reviews all four reports first';
+    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank gives his final sign-off first' : 'Jenn reviews every report first';
     checks[key] = { by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) };
   } else {
     const clear = (k) => {

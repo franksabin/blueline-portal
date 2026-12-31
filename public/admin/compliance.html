@@ -189,6 +189,10 @@
   .qr-body p { margin: 0 0 var(--sp-3); } .qr-body ul { margin: 0 0 var(--sp-3); padding-left: 1.2em; line-height: 1.6; }
   .qr-folder { white-space: nowrap; }
   .qr-text { width: 100%; margin-bottom: var(--sp-2); }
+  .qr-lines { margin: 0 0 var(--sp-3); }
+  .qr-line { display: flex; align-items: flex-start; gap: var(--sp-3); padding: 7px 0; border-bottom: 1px solid var(--border); line-height: 1.45; }
+  .qr-line label { display: flex; align-items: flex-start; gap: var(--sp-3); flex: 1; cursor: pointer; } .qr-line input { width: 18px; height: 18px; flex: none; margin: 1px 0 0; accent-color: var(--green); }
+  .qr-line em, .qr-line a { flex: none; font-style: normal; font-size: var(--fs-sm); } .qr-line em { color: var(--muted); } .qr-line.on span { color: var(--muted); }
   .qr-sign { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); margin-top: var(--sp-2); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
   .qr-sign input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--green); }
   .qr-sign em { margin-left: auto; font-style: normal; font-size: var(--fs-sm); color: var(--muted); }
@@ -399,7 +403,6 @@
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
         <button type="button" class="btn btn-ghost btn-small" id="go-search">Search and history</button>
-        <button type="button" class="btn btn-ghost btn-small" id="go-cal">Calendar</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-export">Export</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-outlook" title="Outlook sync is off. Removes any compliance entries still on Frank's or Jennifer's Outlook calendars">Remove from Outlook</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-refresh">↻ Refresh</button>
@@ -413,7 +416,6 @@
     <div class="view-toggle" id="view-toggle">
       <button type="button" data-view="dashboard">▤ Dashboard</button>
       <button type="button" data-view="tracker">☰ Tracker</button>
-      <button type="button" data-view="calendar">▦ Calendar</button>
     </div>
 
     <p class="panel-status" id="cmp-status"></p>
@@ -439,7 +441,6 @@
         <button type="button" class="qv" data-qv="open"><span class="qv-n" id="qv-open-n">–</span><span class="qv-l">Open</span></button>
         <button type="button" class="qv" data-qv="overdue"><span class="qv-n" id="qv-overdue-n">–</span><span class="qv-l">Overdue</span></button>
         <button type="button" class="qv" data-qv="completed"><span class="qv-n" id="qv-completed-n">–</span><span class="qv-l">Completed</span></button>
-        <button type="button" class="qv" id="qv-cal"><span class="qv-l">Calendar</span></button>
         <!-- Owners are free-text names while logins are email addresses, so
              there is no reliable mapping from the signed-in user to Frank or
              Jennifer. Until there is, "my" is whoever is selected here. -->
@@ -465,7 +466,6 @@
         </select>
         <button type="button" class="btn btn-ghost btn-small hidden" id="fl-clear">Clear filters</button>
       </div>
-    <div id="from-jenn"></div>
 
     <!-- ---------- Tracker ---------- -->
     <!-- ---------- The checklist: quarterly, annual and everything else, on one page ---------- -->
@@ -694,7 +694,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
-<script src="/admin/quarterly.js?v=20261231-14"></script>
+<script src="/admin/quarterly.js?v=20261231-15"></script>
 <script>
   initShell('compliance');
 
@@ -776,7 +776,7 @@
     [/^EDGAR Next annual confirmation.*/i, 'EDGAR account confirmation'],
     [/^(Registration and continuing education check) before IARD renewal/i, '$1'],
     [/^(Annual books and records) systems review.*/i, '$1 review'],
-    [/^(Staff quarterly submissions)\b.*?(\((?:Q[1-4])[^)]*\))\s*$/i, '$1 $2'],
+    [/^Staff quarterly submissions\b.*?(\((?:Q[1-4])[^)]*\))\s*$/i, 'Quarterly data checklist $1'],
     [/^(Quarterly compliance review|Form 13F filing) (\(Q[1-4][^)]*\)).*/i, '$1 $2'],
     [/^(Annual cybersecurity review|Annual operations review|Client portfolio exception review|Quarterly client portfolio update) \([^)]*\)$/i, '$1'],
   ];
@@ -1224,45 +1224,6 @@
   // What the Alternate CCO sends the CCO each quarter without being asked. It
   // rides on the item she already has (staff submissions), so there is nothing
   // extra to track. Same list as the "Files ready" email in the 2027 package.
-  const PACKAGE_ITEM = /^Staff quarterly submissions/i;
-  const PACKAGE = [
-    'Trade export for every access person, and any account not updated through quarter-end',
-    'Quarterly attestations: how many are in, and any exceptions',
-    'January only: annual attestations with holdings confirmed',
-    'Preclearance requests',
-    'Schwab and Betterment trade blotters for the full quarter',
-    'Trade error file',
-    'Email and text search results',
-    'Changes to the access person and staff lists',
-    'Complaints or incidents',
-  ];
-  let fjOpen = false;
-  function renderFromJenn() {
-    const wrap = document.getElementById('from-jenn');
-    const all = allItems.filter((it) => PACKAGE_ITEM.test(it.item));
-    const next = all.filter((it) => !isClosed(it)).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
-    // Keep the last delivery on screen while Frank still has that quarter's review open.
-    const last = all.filter(isClosed).sort((a, b) => String(b.dueDate).localeCompare(String(a.dueDate)))[0];
-    const reviewOpen = last && allItems.some((it) => !isClosed(it) && /^Quarterly compliance review/i.test(it.item)
-      && dayGap(last.dueDate, it.dueDate) >= 0 && dayGap(last.dueDate, it.dueDate) <= 45);
-    const it = reviewOpen ? last : next;
-    const show = currentView === 'tracker' && trackerTab !== 'completed' && !Object.values(flt).some(Boolean) && !document.getElementById('tr-search').value.trim();
-    if (!it || !show || !ME) { wrap.innerHTML = ''; return; }
-    const got = isClosed(it);
-    const d = dueBits(it);
-    const q = (String(it.item).match(/\(([^)]*)\)\s*$/) || [])[1] || '';
-    const title = ME === 'Jennifer' ? 'Send to Frank' : 'From Jenn';
-    const state = got ? `${ME === 'Jennifer' ? 'Sent' : 'Received'} ${fmtDay(it.completedAt)}` : d.text;
-    wrap.innerHTML = `<details class="fj"${fjOpen ? ' open' : ''}><summary><strong>${title}: ${escapeHtml(q)} files</strong>
-      <span class="fj-state ${got ? 'got' : d.overdue ? 'late' : ''}">${escapeHtml(state)}</span></summary>
-      <div class="fj-body"><ol>${PACKAGE.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol>
-      ${it.folder ? `<div class="cmp-folder">${folderLinks(it)}</div>` : ''}
-      ${got ? '' : `<p class="cmp-signoff" style="margin-top:8px;">${ME === 'Jennifer'
-        ? 'Send the “Files ready” email, then mark “Staff quarterly submissions” complete.'
-        : 'This turns to Received when Jenn marks “Staff quarterly submissions” complete.'}</p>`}
-      </div></details>`;
-    wrap.querySelector('details').addEventListener('toggle', (e) => { fjOpen = e.target.open; });
-  }
   const dayGap = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 
   // Who does it and who approves it, in words, with the date once signed.
@@ -1328,7 +1289,7 @@
   const areaClass = (a) => AREA_CLASS[a] || 'area-none';
 
   function renderTracker() {
-    renderFromJenn();
+   
     renderTrackerFilters();
     const list = document.getElementById('tr-list');
     const rows = trackerRows();
@@ -2102,15 +2063,14 @@
     document.querySelectorAll('#view-toggle button').forEach((b) =>
       b.classList.toggle('active', b.dataset.view === currentView));
     document.querySelectorAll('.qv').forEach((b) => b.classList.toggle('active',
-      currentView === 'calendar' ? b.id === 'qv-cal' : b.dataset.go ? b.dataset.go === currentView : currentView === 'tracker' && b.dataset.qv === activeQuickView()));
+      b.dataset.go ? b.dataset.go === currentView : currentView === 'tracker' && b.dataset.qv === activeQuickView()));
     document.getElementById('flt-row').classList.toggle('hidden', currentView === 'quarterly');
     document.getElementById('qv-row').classList.toggle('hidden', currentView === 'quarterly'); // the checklist has its own filters
-    ['go-search', 'go-cal'].forEach((id) => document.getElementById(id).classList.toggle('hidden', currentView !== 'quarterly'));
-    if (currentView === 'quarterly') renderFromJenn(); // clears it when leaving the list
+    document.getElementById('go-search').classList.toggle('hidden', currentView !== 'quarterly');
     if (currentView === 'dashboard') renderDashboard();
     else if (currentView === 'quarterly') renderHome();
     else if (currentView === 'tracker') renderTracker();
-    else { renderCalendar(); renderFromJenn(); }
+    else { renderCalendar(); }
   }
 
   async function loadData({ showStatus = false } = {}) {
@@ -2208,8 +2168,6 @@
   document.getElementById('cmp-export').addEventListener('click', exportTracker);
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { currentView = b.dataset.go; render(); }));
   document.getElementById('go-search').addEventListener('click', () => { currentView = 'tracker'; applyQuickView('open'); render(); document.getElementById('tr-search').focus(); });
-  document.getElementById('go-cal').addEventListener('click', () => { currentView = 'calendar'; render(); });
-  document.getElementById('qv-cal').addEventListener('click', () => { currentView = 'calendar'; render(); });
   document.getElementById('d-takeback').addEventListener('click', async (e) => {
     if (await takeBack(e.currentTarget)) closeDrawer();
   });
@@ -2244,7 +2202,7 @@
   // ?view=dashboard|tracker|calendar so the views are linkable.
   (function applyUrlParams() {
     const v = new URLSearchParams(location.search).get('view');
-    if (['quarterly', 'dashboard', 'tracker', 'calendar'].includes(v)) currentView = v;
+    if (['quarterly', 'dashboard', 'tracker'].includes(v)) currentView = v;
   })();
 
   // ?item=<id> opens that item's drawer once the list has loaded — the unified
