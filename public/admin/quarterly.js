@@ -31,7 +31,7 @@ function qrFilesItem(it) {
 const QR_REPORTS = ['trades', 'staff', 'fees', 'messages', 'marketing'];
 // What Jenn provides. Each line is checked off on its own.
 const qrData = (q4) => [
-  { key: 'dataAttest', label: q4 ? 'Attestations: every quarterly and annual reply received and saved' : 'Attestations: quarterly email sent, every reply received and saved', folder: 'Employee Attestation' },
+  { key: 'dataAttest', label: q4 ? 'Attestations: every quarterly and annual reply received and saved' : 'Attestations: quarterly email sent within five business days after quarter-end, every reply received and saved', folder: 'Employee Attestation' },
   { key: 'dataStaff', label: 'Staff trades: Tamarac export for each access person, statements for any account not covered, and preclearance requests', folder: 'Employee Trading' },
   { key: 'dataTrades', label: 'Client trades: Schwab and Betterment blotters and the trade error file', folder: 'Trade Review' },
   { key: 'dataFees', label: 'Client fees: billing file, sampled agreements and custodian fee debits', folder: 'Billing' },
