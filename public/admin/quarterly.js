@@ -129,16 +129,12 @@ function renderQuarterly() {
   const list = allItems.filter(qrIsReview).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
   if (!list.length) { wrap.innerHTML = '<p class="empty">No quarterly reviews yet. Add an item named “Quarterly compliance review (Q1 2027)”.</p>'; return; }
   const cur = list.find((it) => !isClosed(it)) || list[list.length - 1];
-  // Everything else that is late, on one line, so this page can't hide it.
-  const late = allItems.filter((it) => !isClosed(it) && !QR_ITEM.test(it.item) && !QR_FILES_ITEM.test(it.item) && dueBits(it).overdue);
   // The current quarter first, then what is coming, then finished ones, newest first.
   const rest = list.filter((it) => it !== cur);
   const order = [cur, ...rest.filter((it) => !isClosed(it)), ...rest.filter(isClosed).reverse()];
-  wrap.innerHTML = `${late.length ? `<button type="button" class="qr-late">${late.length} other compliance item${late.length === 1 ? ' is' : 's are'} overdue. <u>See ${late.length === 1 ? 'it' : 'them'}</u></button>` : ''}
-    ${order.map((it) => qrQuarterHtml(it, cur.id)).join('')}`;
+  wrap.innerHTML = `${order.map((it) => qrQuarterHtml(it, cur.id)).join('')}`;
   const on = (sel, ev, fn) => wrap.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
   const refocus = (sel) => { const el = wrap.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
-  on('.qr-late', 'click', () => { currentView = 'tracker'; applyQuickView('overdue'); render(); });
   on('.qr-q-head', 'click', (el) => {
     qrOpenQuarter[el.dataset.id] = el.getAttribute('aria-expanded') !== 'true';
     renderQuarterly(); refocus(`.qr-q-head[data-id="${el.dataset.id}"]`);
@@ -203,7 +199,7 @@ function qrPrint(it) {
 // ---------- Annual ----------
 // The same checklist for the year. Its steps ARE the tracker's annual items, so
 // nothing is signed twice: ticking here signs the item itself.
-let anOpenStep; let anOpenYear = {}; let anShowDone = {};
+let anOpenStep = ''; let otAll = false; let anOpenYear = {}; let anShowDone = {};
 const AN_MEMO = /year-end review|annual review memo/i;
 const anIsItem = (it) => (it.frequency === 'Annual' || AN_MEMO.test(it.item)) && !QR_ITEM.test(it.item) && /^\d{4}-/.test(String(it.dueDate));
 // The memo written early in a year closes out the year before.
@@ -262,7 +258,7 @@ function anStepHtml(it, open) {
   const links = folderLinks(it);
   return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
     <button type="button" class="qr-step-head" data-id="${id}" aria-expanded="${open}">
-      <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item))}</span>
+      <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item))}${it.requirement === 'Required' ? '' : ' <span class="an-code">(optional)</span>'}</span>
       <span class="qr-state ${d.overdue ? 'late' : ''}">${done ? 'Done' : `${escapeHtml(d.text)} · ${escapeHtml(shortName(turnOf(it)))}`}</span><span class="qr-chev"></span>
     </button>
     ${open ? `<div class="qr-body">${anWhatHtml(it.whatToDo)}${links ? `<p>${links}</p>` : ''}
@@ -272,6 +268,7 @@ function anStepHtml(it, open) {
 }
 
 function renderAnnual() {
+  renderOther();
   const wrap = document.getElementById('an-view');
   const years = {};
   allItems.filter(anIsItem).forEach((it) => { (years[anYear(it)] ||= []).push(it); });
@@ -285,8 +282,8 @@ function renderAnnual() {
     const todo = list.filter((it) => !isClosed(it));
     const done = list.filter(isClosed);
     const late = todo.filter((it) => dueBits(it).overdue).length;
-    const open = y in anOpenYear ? anOpenYear[y] : y === cur;
-    const openId = anOpenStep === undefined ? (y === cur && todo[0] ? todo[0].id : '') : anOpenStep;
+    const open = y in anOpenYear ? anOpenYear[y] : todo.length > 0;
+    const openId = anOpenStep;
     return `<div class="qr-q ${todo.length ? '' : 'closed'}">
       <button type="button" class="qr-q-head" data-year="${y}" aria-expanded="${open}">
         <span class="qr-q-name">${y}</span><span class="qr-q-sub">${done.length} of ${list.length} done</span>
@@ -318,12 +315,55 @@ async function anTick(box) {
   const closes = done && (role === 'reviewer' || !it.reviewerRequired);
   // A finished item closes and the next unfinished one opens.
   if (closes) {
-    const heads = [...document.querySelectorAll('#an-view .qr-step:not(.done) .qr-step-head')].map((h) => h.dataset.id);
-    anOpenStep = heads[heads.indexOf(it.id) + 1] || heads.find((x) => x !== it.id);
+    const heads = [...box.closest('#an-view, #ot-view').querySelectorAll('.qr-step:not(.done) .qr-step-head[data-id]')].map((h) => h.dataset.id);
+    anOpenStep = heads[heads.indexOf(it.id) + 1] || '';
   } else anOpenStep = it.id;
   const body = { [`${role}Completed`]: done ? todayIso() : '' };
   if (closes) body.complete = true;
   if (!done && role === 'owner' && it.reviewerRequired) body.reviewerCompleted = ''; // the review relied on it
   if (!done && isClosed(it)) body.complete = false;
   if (!(await saveStep(box, body, 'Saved.'))) { box.checked = !done; anOpenStep = was; }
+}
+
+// ---------- Other items ----------
+// Whatever isn't in the quarterly or annual process: one-time work, Form 13F
+// and the optional items. A repeating item shows its next date only, until
+// "later dates" is opened. Staff submissions are the "Files from Jenn" step.
+const otIsItem = (it) => !isClosed(it) && !qrIsReview(it) && !anIsItem(it) && !(QR_FILES_ITEM.test(it.item) && String(it.dueDate) >= QR_FROM);
+const otKind = (it) => shortItem(it.item).replace(/\s*\(Q[1-4][^)]*\)\s*$/, '');
+
+function renderOther() {
+  const wrap = document.getElementById('ot-view');
+  const list = allItems.filter(otIsItem).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || String(a.item).localeCompare(String(b.item)));
+  if (!list.length) { wrap.innerHTML = '<p class="empty">Nothing else is open.</p>'; return; }
+  const seen = new Set();
+  const next = list.filter((it) => dueBits(it).overdue || (!seen.has(otKind(it)) && seen.add(otKind(it))));
+  const later = list.length - next.length;
+  const shown = otAll ? list : next;
+  wrap.innerHTML = `<div class="qr-q">${shown.map((it) => anStepHtml(it, it.id === anOpenStep)).join('')}
+    ${later ? `<button type="button" class="qr-step-head an-done" id="ot-later" aria-expanded="${otAll}"><span class="qr-title">${otAll ? 'Hide' : 'Show'} ${later} later date${later === 1 ? '' : 's'}</span><span class="qr-state"></span><span class="qr-chev"></span></button>` : ''}</div>`;
+  const on = (sel, ev, fn) => wrap.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
+  on('#ot-later', 'click', () => { otAll = !otAll; renderOther(); });
+  on('.qr-step-head[data-id]', 'click', (el) => {
+    anOpenStep = el.getAttribute('aria-expanded') === 'true' ? '' : el.dataset.id; renderAnnual();
+    const again = wrap.querySelector(`.qr-step-head[data-id="${CSS.escape(el.dataset.id)}"]`); if (again) again.focus({ preventScroll: true });
+  });
+  on('.an-details', 'click', (el) => openDrawerEdit(el.dataset.id));
+  on('.qr-sign input', 'change', anTick);
+}
+
+// From "Next up": open the item where it sits on the page and scroll to it.
+function showOnChecklist(id) {
+  const it = allItems.find((x) => x.id === id);
+  if (!it) return false;
+  let review = qrIsReview(it) ? it : null;
+  if (!review && QR_FILES_ITEM.test(it.item)) review = allItems.find((x) => qrIsReview(x) && qrFilesItem(x) === it) || null;
+  if (review) { qrOpenQuarter[review.id] = true; if (review !== it) qrOpenStep[review.id] = 'files'; }
+  else { anOpenStep = id; if (anIsItem(it)) anOpenYear[anYear(it)] = true; }
+  render();
+  const at = document.querySelector(review ? `.qr-q-head[data-id="${CSS.escape(review.id)}"]` : `#home-view .qr-step-head[data-id="${CSS.escape(id)}"]`);
+  if (!at) return false;
+  at.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  at.focus({ preventScroll: true });
+  return true;
 }
