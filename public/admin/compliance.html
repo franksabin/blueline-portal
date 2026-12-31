@@ -163,9 +163,9 @@
   .cmp-row.optional .cmp-title { color: var(--muted); font-weight: 400; }
   .cmp-row.optional .btn.cmp-act { background: transparent; color: var(--muted); border-color: var(--border-strong); }
   /* Quarterly: one checklist per quarter, one step open at a time. */
-  #lt-view, #qr-view { max-width: 860px; }
+  #qr-view { max-width: 860px; }
   .hv-h { font-size: var(--fs-sm); color: var(--navy); font-weight: var(--fw-semibold); margin: var(--sp-4) 0 var(--sp-2); } .hv-h.late { color: var(--red); } .pd-body .hv-h:first-child { margin-top: 0; }
-  #lt-view .qr-step:last-of-type, .pd-body .an-list .qr-step:last-of-type { border-bottom: 0; }
+  .pd-body .an-list .qr-step:last-of-type { border-bottom: 0; }
   .qr-state.late { color: var(--red); } .an-done { border-bottom: 1px solid var(--border); } .an-details { margin-top: var(--sp-3); }
   .qr-late { display: block; width: 100%; text-align: left; border: 1px solid var(--red); background: var(--red-bg); color: var(--red); border-radius: var(--radius); padding: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-4); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
   .qr-q { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--sp-3); overflow: hidden; }
@@ -470,7 +470,6 @@
     <!-- ---------- Tracker ---------- -->
     <!-- ---------- The checklist: quarterly, annual and everything else, on one page ---------- -->
     <div id="home-view">
-      <section id="hs-late"><h2 class="hv-h late">Overdue</h2><div id="lt-view"></div></section>
       <div id="qr-view"></div>
     </div>
 
@@ -695,7 +694,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
-<script src="/admin/quarterly.js?v=20261231-12"></script>
+<script src="/admin/quarterly.js?v=20261231-13"></script>
 <script>
   initShell('compliance');
 

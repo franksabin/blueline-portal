@@ -327,7 +327,8 @@ async function anTick(box) {
 // ---------- The page ----------
 // One dropdown per quarter work is DUE in, and one for year-end (December).
 // Inside each, the work is grouped by who is responsible. Optional items
-// are labeled and counted separately. Overdue work always shows on top.
+// are labeled and counted separately. Overdue work moves into the first
+// open period.
 let pdOpen = {}; let pdDone = {};
 const PD_MONTHS = { 1: 'January to March', 2: 'April to June', 3: 'July to September', 4: 'October and November', 5: 'December' };
 
@@ -345,7 +346,7 @@ function anWho(it) {
 }
 
 function pdHtml(key, list, open) {
-  const todo = list.filter((it) => !isClosed(it) && !dueBits(it).overdue);
+  const todo = list.filter((it) => !isClosed(it));
   const done = list.filter(isClosed);
   const both = (it) => qrIsReview(it) || it.reviewerRequired;
   const rows = (items) => items.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('')
@@ -353,11 +354,12 @@ function pdHtml(key, list, open) {
   const group = (label, items) => (items.length ? `<h3 class="hv-h">${label}</h3>${rows(items)}` : '');
   const req = todo.filter((it) => it.requirement === 'Required').length;
   const counts = [req ? `${req} required` : '', todo.length - req ? `${todo.length - req} optional` : ''].filter(Boolean).join(', ');
-  const next = todo[0] ? dueBits(todo[0]).text.replace(/^Due (?=[A-Z])/, '') : '';
+  const soon = todo.find((it) => !dueBits(it).overdue);
+  const next = soon ? `, next due ${dueBits(soon).text.replace(/^Due (?=[A-Z])/, '')}` : '';
   return `<div class="pd">
     <button type="button" class="pd-head" data-pd="${key}" aria-expanded="${open}">
       <span class="pd-name">${pdName(key)}</span><span class="pd-sub">${PD_MONTHS[key.split('-')[1]]}</span>
-      <span class="pd-due">${todo.length ? `${counts}, next due ${escapeHtml(next)}` : 'All done'}</span><span class="qr-chev"></span></button>
+      <span class="pd-due">${todo.length ? `${counts}${escapeHtml(next)}` : 'All done'}</span><span class="qr-chev"></span></button>
     ${open ? `<div class="pd-body">
       ${owners.map((o) => group(shortName(o), todo.filter((it) => !both(it) && turnOf(it) === o))).join('')}
       ${group('Frank and Jenn together', todo.filter(both))}
@@ -368,16 +370,19 @@ function pdHtml(key, list, open) {
 
 function renderHome() {
   const base = allItems.filter((it) => it.dueDate).sort(pdSort);
-  const late = base.filter((it) => !isClosed(it) && dueBits(it).overdue);
-  document.getElementById('hs-late').classList.toggle('hidden', !late.length);
-  const lt = document.getElementById('lt-view');
-  lt.innerHTML = late.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('') + (late.some((it) => !qrIsReview(it)) ? anListHtml(late.filter((it) => !qrIsReview(it))) : '');
   const periods = {};
-  base.forEach((it) => { (periods[pdOf(it)] ||= []).push(it); });
-  // Finished periods drop off; they are under "Search and history".
   const now = pdOf({ dueDate: todayIso() });
-  const keys = Object.keys(periods).sort().filter((k) => k && (k > now || periods[k].some((it) => !isClosed(it) && !dueBits(it).overdue)));
-  const first = keys.find((k) => periods[k].some((it) => !isClosed(it)));
+  const isLate = (it) => !isClosed(it) && dueBits(it).overdue;
+  base.filter((it) => !isLate(it)).forEach((it) => { (periods[pdOf(it)] ||= []).push(it); });
+  // Finished periods drop off; they are under "Search and history".
+  const keys = Object.keys(periods).sort().filter((k) => k && (k > now || periods[k].some((it) => !isClosed(it))));
+  // Overdue work moves into the first open period, marked in red.
+  const late = base.filter(isLate);
+  let first = keys.find((k) => periods[k].some((it) => !isClosed(it)));
+  if (late.length) {
+    if (!first) { first = now; if (!keys.includes(now)) keys.unshift(now); }
+    periods[first] = [...late, ...(periods[first] || [])];
+  }
   const wrap = document.getElementById('qr-view');
   wrap.innerHTML = (keys.length ? keys.map((k) => pdHtml(k, periods[k], k in pdOpen ? pdOpen[k] : k === first)).join('') : '<p class="empty">Nothing is due.</p>');
   wrap.querySelectorAll('.pd-head').forEach((b) => b.addEventListener('click', () => {
@@ -385,5 +390,5 @@ function renderHome() {
     const again = document.querySelector(`.pd-head[data-pd="${b.dataset.pd}"]`); if (again) again.focus({ preventScroll: true });
   }));
   wrap.querySelectorAll('.pd-done').forEach((b) => b.addEventListener('click', () => { pdDone[b.dataset.pd] = !pdDone[b.dataset.pd]; renderHome(); }));
-  [lt, wrap].forEach((el) => { qrWire(el); anWire(el); });
+  qrWire(wrap); anWire(wrap);
 }
