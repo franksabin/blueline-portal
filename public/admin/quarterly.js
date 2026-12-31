@@ -108,7 +108,7 @@ function qrQuarterHtml(it, current) {
   const nextStep = steps.find((s) => !qrDone(it, s));
   const openStep = it.id in qrOpenStep ? qrOpenStep[it.id] : (closed || !nextStep ? '' : nextStep.id);
   const d = dueBits(it);
-  const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : n || it.id === current ? `${n} of ${steps.length} done` : '';
+  const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : `${n} of ${steps.length} done`;
   return `<div class="qr-q ${closed ? 'closed' : ''}">
     <button type="button" class="qr-q-head" data-id="${id}" aria-expanded="${open}">
       <span class="qr-q-name">${escapeHtml(label)} review</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
@@ -124,37 +124,16 @@ function qrQuarterHtml(it, current) {
   </div>`;
 }
 
-let qrAll = false; // later quarters shown
-function renderQuarterly() {
-  const wrap = document.getElementById('qr-view');
-  const late = (it) => { const f = qrFilesItem(it); return dueBits(it).overdue || !!(f && !isClosed(f) && dueBits(f).overdue); };
-  const list = allItems.filter(qrIsReview).filter((it) => (hv.state === 'late' ? !isClosed(it) && late(it) : hvState(it)))
-    .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
-  if (hv.state === 'done') list.reverse();
-  // The rest of the quarter's work (Form 13F, the optional items): next date only.
-  const rows = allItems.filter((it) => qtIsItem(it) && hvState(it) && hvWho(it)).sort(hvSort);
-  const nextRows = hv.state === 'todo' ? otNext(rows) : rows;
-  document.getElementById('hs-quarterly').classList.toggle('hidden', !(list.length + rows.length) || !['', 'quarterly'].includes(hv.show));
-  const later = hv.state === 'todo' ? Math.max(0, list.length - 1) : 0;
-  const more = later + rows.length - nextRows.length;
-  const shownRows = qrAll ? rows : nextRows;
-  // Looking at only the quarterly list opens the current quarter.
-  const cur = hv.show === 'quarterly' && list[0] ? list[0].id : '';
-  wrap.innerHTML = (later > 0 && !qrAll ? list.slice(0, 1) : list).map((it) => qrQuarterHtml(it, cur)).join('')
-    + (shownRows.length ? `<div id="ql-view">${anListHtml(shownRows)}</div>` : '')
-    + (more > 0 ? `<button type="button" class="cmp-back hv-more" id="qr-later">${qrAll ? 'Hide' : 'Show'} later quarters</button>` : '');
-  if (shownRows.length) anWire(document.getElementById('ql-view'));
-  const laterBtn = document.getElementById('qr-later');
-  if (laterBtn) laterBtn.addEventListener('click', () => { qrAll = !qrAll; renderQuarterly(); });
+function qrWire(wrap) {
   const on = (sel, ev, fn) => wrap.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
-  const refocus = (sel) => { const el = wrap.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
+  const refocus = (sel) => { const el = document.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
   on('.qr-q-head', 'click', (el) => {
     qrOpenQuarter[el.dataset.id] = el.getAttribute('aria-expanded') !== 'true';
-    renderQuarterly(); refocus(`.qr-q-head[data-id="${el.dataset.id}"]`);
+    renderHome(); refocus(`.qr-q-head[data-id="${el.dataset.id}"]`);
   });
   on('.qr-step-head[data-step]', 'click', (el) => {
     qrOpenStep[el.dataset.id] = el.getAttribute('aria-expanded') === 'true' ? '' : el.dataset.step;
-    renderQuarterly(); refocus(`.qr-step-head[data-id="${el.dataset.id}"][data-step="${el.dataset.step}"]`);
+    renderHome(); refocus(`.qr-step-head[data-id="${el.dataset.id}"][data-step="${el.dataset.step}"]`);
   });
   on('.qr-sign input[data-key]', 'change', qrTick);
   on('.qr-close', 'click', async (el) => {
@@ -270,7 +249,7 @@ function anStepHtml(it, open) {
   return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
     <button type="button" class="qr-step-head" data-id="${id}" aria-expanded="${open}">
       <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item))}${it.requirement === 'Required' ? '' : ' <span class="an-code">(optional)</span>'}</span>
-      <span class="qr-state ${d.overdue ? 'late' : ''}">${done ? 'Done' : `${escapeHtml(d.text)} · ${escapeHtml(shortName(turnOf(it)))}`}</span><span class="qr-chev"></span>
+      <span class="qr-state ${d.overdue ? 'late' : ''}">${done ? 'Done' : `${escapeHtml(d.text)} · ${escapeHtml(anWho(it))}`}</span><span class="qr-chev"></span>
     </button>
     ${open ? `<div class="qr-body">${anWhatHtml(it.whatToDo)}${links ? `<p>${links}</p>` : ''}
       ${anSignHtml(it, 'owner')}${it.reviewerRequired ? anSignHtml(it, 'reviewer') : ''}
@@ -278,31 +257,20 @@ function anStepHtml(it, open) {
   </section>`;
 }
 
-// One plain list, by due date. Used for both the annual and the other items.
+// One plain list, by due date.
 function anListHtml(list) {
-  return `<div class="qr-q">${list.map((it) => anStepHtml(it, it.id === anOpenStep)).join('')}</div>`;
+  return `<div class="qr-q an-list">${list.map((it) => anStepHtml(it, it.id === anOpenStep)).join('')}</div>`;
 }
 function anWire(wrap) {
   const on = (sel, ev, fn) => wrap.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
-  on('.qr-step-head[data-id]', 'click', (el) => {
+  on('.qr-step-head[data-id]:not([data-step])', 'click', (el) => {
     anOpenStep = el.getAttribute('aria-expanded') === 'true' ? '' : el.dataset.id;
-    renderQuarterly(); renderAnnual(); renderOther();
+    renderHome();
     const again = document.querySelector(`#home-view .qr-step-head[data-id="${CSS.escape(el.dataset.id)}"]:not([data-step])`); if (again) again.focus({ preventScroll: true });
   });
   on('.an-details', 'click', (el) => openDrawerEdit(el.dataset.id));
-  on('.qr-sign input', 'change', anTick);
+  on('.qr-sign input[data-role]', 'change', anTick);
 }
-const hvSort = (a, b) => (hv.state === 'done' ? String(b.completedAt || '').localeCompare(String(a.completedAt || '')) : String(a.dueDate).localeCompare(String(b.dueDate)))
-  || String(a.item).localeCompare(String(b.item));
-
-function renderAnnual() {
-  const wrap = document.getElementById('an-view');
-  const list = allItems.filter((it) => anIsItem(it) && hvState(it) && hvWho(it)).sort(hvSort);
-  document.getElementById('hs-annual').classList.toggle('hidden', !list.length || !['', 'annual'].includes(hv.show));
-  wrap.innerHTML = anListHtml(list);
-  anWire(wrap);
-}
-
 async function anTick(box) {
   const it = allItems.find((x) => x.id === box.dataset.id);
   const { role } = box.dataset;
@@ -312,7 +280,7 @@ async function anTick(box) {
   const closes = done && (role === 'reviewer' || !it.reviewerRequired);
   // A finished item closes and the next unfinished one opens.
   if (closes) {
-    const heads = [...box.closest('#ql-view, #an-view, #ot-view').querySelectorAll('.qr-step:not(.done) .qr-step-head[data-id]')].map((h) => h.dataset.id);
+    const heads = [...box.closest('.an-list').querySelectorAll('.qr-step:not(.done) .qr-step-head[data-id]')].map((h) => h.dataset.id);
     anOpenStep = heads[heads.indexOf(it.id) + 1] || '';
   } else anOpenStep = it.id;
   const body = { [`${role}Completed`]: done ? todayIso() : '' };
@@ -322,29 +290,66 @@ async function anTick(box) {
   if (!(await saveStep(box, body, 'Saved.'))) { box.checked = !done; anOpenStep = was; }
 }
 
-// ---------- Other items ----------
-// Anything that isn't the quarterly review or an annual item. What repeats every
-// quarter (Form 13F, the optional items) is listed under Quarterly; the rest is
-// one-time work. A repeating item shows its next date only, until "later" is
-// opened. Staff submissions are the "Files from Jenn" step.
-const otIsItem = (it) => !qrIsReview(it) && !anIsItem(it) && (isClosed(it) || !(QR_FILES_ITEM.test(it.item) && String(it.dueDate) >= QR_FROM));
-const qtIsItem = (it) => otIsItem(it) && (it.frequency === 'Quarterly' || /^Form 13F|^Quarterly|^Cybersecurity employee meeting/i.test(it.item));
-const otKind = (it) => shortItem(it.item).replace(/\s*\(Q[1-4][^)]*\)\s*$/, '');
-function otNext(list) {
-  const seen = new Set();
-  return list.filter((it) => dueBits(it).overdue || (!seen.has(otKind(it)) && seen.add(otKind(it))));
+// ---------- The page ----------
+// One dropdown per quarter work is DUE in, and one for year-end (December).
+// Inside each, the work is grouped by who is responsible. Optional items
+// are labeled and counted separately. Overdue work always shows on top.
+let pdOpen = {}; let pdDone = {};
+const PD_MONTHS = { 1: 'January to March', 2: 'April to June', 3: 'July to September', 4: 'October and November', 5: 'December' };
+
+function pdOf(it) { // "2027-1" ... "2027-4", "2027-5" for year-end
+  const [y, m] = String(it.dueDate || '').split('-').map(Number);
+  return !y || !m ? '' : `${y}-${m === 12 ? 5 : Math.ceil(m / 3)}`;
+}
+const pdName = (key) => { const [y, n] = key.split('-'); return n === '5' ? `Year-end ${y}` : `Q${n} ${y}`; };
+const pdSort = (a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || String(a.item).localeCompare(String(b.item));
+
+function anWho(it) {
+  const stage = stageOf(it);
+  if (stage === 'review') return `${shortName(it.reviewer)} to review`;
+  return shortName(turnOf(it)) + (stage === 'todo' && it.reviewerRequired && it.reviewer !== turnOf(it) ? `, then ${shortName(it.reviewer)}` : '');
 }
 
-function renderOther() {
-  const wrap = document.getElementById('ot-view');
-  const list = allItems.filter((it) => otIsItem(it) && !qtIsItem(it) && hvState(it) && hvWho(it)).sort(hvSort);
-  document.getElementById('hs-other').classList.toggle('hidden', !list.length || !['', 'other'].includes(hv.show));
-  wrap.innerHTML = anListHtml(list);
-  anWire(wrap);
+function pdHtml(key, list, open) {
+  const todo = list.filter((it) => !isClosed(it) && !dueBits(it).overdue);
+  const done = list.filter(isClosed);
+  const both = (it) => qrIsReview(it) || it.reviewerRequired;
+  const rows = (items) => items.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('')
+    + (items.some((it) => !qrIsReview(it)) ? anListHtml(items.filter((it) => !qrIsReview(it))) : '');
+  const group = (label, items) => (items.length ? `<h3 class="hv-h">${label}</h3>${rows(items)}` : '');
+  const req = todo.filter((it) => it.requirement === 'Required').length;
+  const counts = [req ? `${req} required` : '', todo.length - req ? `${todo.length - req} optional` : ''].filter(Boolean).join(', ');
+  const next = todo[0] ? dueBits(todo[0]).text.replace(/^Due (?=[A-Z])/, '') : '';
+  return `<div class="pd">
+    <button type="button" class="pd-head" data-pd="${key}" aria-expanded="${open}">
+      <span class="pd-name">${pdName(key)}</span><span class="pd-sub">${PD_MONTHS[key.split('-')[1]]}</span>
+      <span class="pd-due">${todo.length ? `${counts}, next due ${escapeHtml(next)}` : 'All done'}</span><span class="qr-chev"></span></button>
+    ${open ? `<div class="pd-body">
+      ${owners.map((o) => group(shortName(o), todo.filter((it) => !both(it) && turnOf(it) === o))).join('')}
+      ${group('Frank and Jenn together', todo.filter(both))}
+      ${done.length ? `<button type="button" class="cmp-back hv-more pd-done" data-pd="${key}">${pdDone[key] ? 'Hide' : 'Show'} ${done.length} done</button>${pdDone[key] ? `<div style="margin-top:8px;">${rows(done)}</div>` : ''}` : ''}
+    </div>` : ''}
+  </div>`;
 }
 
 function renderHome() {
-  renderHomeFilters();
-  renderQuarterly(); renderAnnual(); renderOther();
-  document.getElementById('hs-none').classList.toggle('hidden', ['quarterly', 'annual', 'other'].some((k) => !document.getElementById(`hs-${k}`).classList.contains('hidden')));
+  const base = allItems.filter((it) => it.dueDate).sort(pdSort);
+  const late = base.filter((it) => !isClosed(it) && dueBits(it).overdue);
+  document.getElementById('hs-late').classList.toggle('hidden', !late.length);
+  const lt = document.getElementById('lt-view');
+  lt.innerHTML = late.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('') + (late.some((it) => !qrIsReview(it)) ? anListHtml(late.filter((it) => !qrIsReview(it))) : '');
+  const periods = {};
+  base.forEach((it) => { (periods[pdOf(it)] ||= []).push(it); });
+  // Finished periods drop off; they are under "Search and history".
+  const now = pdOf({ dueDate: todayIso() });
+  const keys = Object.keys(periods).sort().filter((k) => k && (k > now || periods[k].some((it) => !isClosed(it) && !dueBits(it).overdue)));
+  const first = keys.find((k) => periods[k].some((it) => !isClosed(it)));
+  const wrap = document.getElementById('qr-view');
+  wrap.innerHTML = (keys.length ? keys.map((k) => pdHtml(k, periods[k], k in pdOpen ? pdOpen[k] : k === first)).join('') : '<p class="empty">Nothing is due.</p>');
+  wrap.querySelectorAll('.pd-head').forEach((b) => b.addEventListener('click', () => {
+    pdOpen[b.dataset.pd] = b.getAttribute('aria-expanded') !== 'true'; renderHome();
+    const again = document.querySelector(`.pd-head[data-pd="${b.dataset.pd}"]`); if (again) again.focus({ preventScroll: true });
+  }));
+  wrap.querySelectorAll('.pd-done').forEach((b) => b.addEventListener('click', () => { pdDone[b.dataset.pd] = !pdDone[b.dataset.pd]; renderHome(); }));
+  [lt, wrap].forEach((el) => { qrWire(el); anWire(el); });
 }

@@ -163,9 +163,9 @@
   .cmp-row.optional .cmp-title { color: var(--muted); font-weight: 400; }
   .cmp-row.optional .btn.cmp-act { background: transparent; color: var(--muted); border-color: var(--border-strong); }
   /* Quarterly: one checklist per quarter, one step open at a time. */
-  #qr-view, #an-view, #ot-view { max-width: 860px; }
-  .hv-h { font-size: var(--fs-lg); color: var(--navy); margin: var(--sp-5, 24px) 0 var(--sp-3); }
-  #ql-view .qr-step:last-of-type, #an-view .qr-step:last-of-type, #ot-view .qr-step:last-of-type { border-bottom: 0; } #an-view .qr-q, #ot-view .qr-q { margin-bottom: 0; } #ql-view { margin-top: var(--sp-2); }
+  #lt-view, #qr-view { max-width: 860px; }
+  .hv-h { font-size: var(--fs-sm); color: var(--navy); font-weight: var(--fw-semibold); margin: var(--sp-4) 0 var(--sp-2); } .hv-h.late { color: var(--red); } .pd-body .hv-h:first-child { margin-top: 0; }
+  #lt-view .qr-step:last-of-type, .pd-body .an-list .qr-step:last-of-type { border-bottom: 0; }
   .qr-state.late { color: var(--red); } .an-done { border-bottom: 1px solid var(--border); } .an-details { margin-top: var(--sp-3); }
   .qr-late { display: block; width: 100%; text-align: left; border: 1px solid var(--red); background: var(--red-bg); color: var(--red); border-radius: var(--radius); padding: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-4); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
   .qr-q { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--sp-3); overflow: hidden; }
@@ -200,14 +200,13 @@
   .an-steps li::marker { color: var(--muted); font-weight: var(--fw-semibold); }
   .an-code { font-size: var(--fs-xs); color: var(--muted); }
   .qr-body .an-note { font-size: var(--fs-sm); color: var(--muted); }
-  .hf-bar { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5, 24px); max-width: 860px; margin-bottom: var(--sp-4); }
-  .hf-g { display: inline-flex; align-items: center; gap: 4px; }
-  .hf-l { font-size: var(--fs-sm); color: var(--muted); margin-right: 4px; }
-  .hf { font: inherit; font-size: var(--fs-sm); padding: 5px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--panel); color: var(--text); cursor: pointer; }
-  .hf:hover { background: var(--sky-bg); } .hf.on { background: var(--navy); border-color: var(--navy); color: #fff; }
-  #qr-view .qr-q-head { padding: var(--sp-3) var(--sp-4); } #qr-view .qr-q-name { font-size: inherit; color: inherit; }
-  #qr-view .qr-q { margin-bottom: 0; } #qr-view .qr-q + .qr-q { margin-top: var(--sp-2); }
-  .hv-more { display: block; margin: var(--sp-2) 0 0 var(--sp-4); }
+  .pd { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--sp-3); }
+  .pd-head { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-4); border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .pd-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--navy); } .pd-sub { color: var(--muted); font-size: var(--fs-sm); } .pd-due { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+  .pd-body { padding: 0 var(--sp-4) var(--sp-4); }
+  .pd-body .qr-q { margin-bottom: 0; } .pd-body .qr-q + .qr-q { margin-top: var(--sp-2); }
+  .pd-body .qr-q-head { padding: var(--sp-3) var(--sp-4); } .pd-body .qr-q-name { font-size: inherit; color: inherit; }
+  .hv-more { margin: var(--sp-3) 0 0; }
   .fj { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--sky); border-radius: var(--radius); margin-bottom: var(--sp-4); }
   .fj summary { cursor: pointer; padding: var(--sp-3) var(--sp-4); display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: center; list-style: none; }
   .fj summary::-webkit-details-marker { display: none; }
@@ -399,7 +398,7 @@
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-primary btn-small" id="cmp-new">+ Add item</button>
-        <button type="button" class="btn btn-ghost btn-small" id="go-search">Search</button>
+        <button type="button" class="btn btn-ghost btn-small" id="go-search">Search and history</button>
         <button type="button" class="btn btn-ghost btn-small" id="go-cal">Calendar</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-export">Export</button>
         <button type="button" class="btn btn-ghost btn-small" id="cmp-outlook" title="Outlook sync is off. Removes any compliance entries still on Frank's or Jennifer's Outlook calendars">Remove from Outlook</button>
@@ -471,11 +470,8 @@
     <!-- ---------- Tracker ---------- -->
     <!-- ---------- The checklist: quarterly, annual and everything else, on one page ---------- -->
     <div id="home-view">
-      <div class="hf-bar" id="home-filters"></div>
-      <section id="hs-quarterly"><h2 class="hv-h">Quarterly</h2><div id="qr-view"></div></section>
-      <section id="hs-annual"><h2 class="hv-h">Annual</h2><div id="an-view"></div></section>
-      <section id="hs-other"><h2 class="hv-h">One-time</h2><div id="ot-view"></div></section>
-      <p class="empty hidden" id="hs-none">Nothing matches. Try another filter.</p>
+      <section id="hs-late"><h2 class="hv-h late">Overdue</h2><div id="lt-view"></div></section>
+      <div id="qr-view"></div>
     </div>
 
     <div id="track-view">
@@ -699,7 +695,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
-<script src="/admin/quarterly.js?v=20261231-3"></script>
+<script src="/admin/quarterly.js?v=20261231-6"></script>
 <script>
   initShell('compliance');
 
@@ -1218,33 +1214,6 @@
       <span class="cmp-person ${turn ? 'turn' : ''}">${escapeHtml(shortName(name))}</span>
       ${date ? `<span class="cmp-signed" title="${isOwner ? 'Done' : 'Approved'} ${escapeHtml(fmtDay(date))}">&check; ${escapeHtml(fmtDay(date).replace(/, \d{4}$/, ''))}</span>` : ''}
     </div>`;
-  }
-
-  // ---------- Checklist filters ----------
-  // Three plain choices above the lists: which list, whose, and what state.
-  const HV_DEFAULT = { show: '', who: '', state: 'todo' };
-  let hv = { ...HV_DEFAULT };
-  // Open items count as someone's when they own it or have it now; finished
-  // ones when they owned it or signed it.
-  const hvWho = (it) => {
-    if (!hv.who || it.owner === hv.who) return true;
-    if (!isClosed(it)) return turnOf(it) === hv.who;
-    return [it.ownerCompletedBy, it.reviewerCompletedBy, it.completedBy].some((e) => NAMES_FULL[String(e || '').toLowerCase()] === hv.who);
-  };
-  const hvState = (it, state = hv.state) => (state === 'done' ? isClosed(it) : !isClosed(it) && (state !== 'late' || dueBits(it).overdue));
-  function renderHomeFilters() {
-    const group = (key, label, opts) => `<div class="hf-g" role="group" aria-label="${label}"><span class="hf-l">${label}</span>${opts.map(([v, t]) =>
-      `<button type="button" class="hf ${hv[key] === v ? 'on' : ''}" data-k="${key}" data-v="${v}" aria-pressed="${hv[key] === v}">${t}</button>`).join('')}</div>`;
-    const late = allItems.filter((it) => hvState(it, 'late')).length;
-    const wrap = document.getElementById('home-filters');
-    wrap.innerHTML = group('show', 'Show', [['', 'All'], ['quarterly', 'Quarterly'], ['annual', 'Annual'], ['other', 'One-time']])
-      + group('who', 'Who', [['', 'Both'], ...owners.map((o) => [o, shortName(o)])])
-      + group('state', 'Status', [['todo', 'To do'], ['late', `Overdue${late ? ` (${late})` : ''}`], ['done', 'Done']]);
-    wrap.querySelectorAll('.hf').forEach((b) => b.addEventListener('click', () => {
-      const { k, v } = b.dataset;
-      hv[k] = v; anOpenStep = ''; render();
-      const again = document.querySelector(`.hf[data-k="${k}"][data-v="${v}"]`); if (again) again.focus({ preventScroll: true });
-    }));
   }
 
   // ---------- From Jenn ----------
