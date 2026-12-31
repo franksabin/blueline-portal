@@ -256,11 +256,11 @@ the enroll case.
 | `public/admin/shared.js:8-105` | Session storage, `api()` wrapper, 401 handling |
 | `public/assets/script.js:1-60` | Client session + invite/reset token capture |
 
-## Remembered devices (30 days)
+## Remembered devices (1 year)
 
-After a correct 6-digit code, an admin can tick **Remember this device for 30 days**. The browser
+After a correct 6-digit code, an admin can tick **Remember this device for a year**. The browser
 keeps a random device token (`localStorage` key `blueline_admin_trusted_devices`); KV stores only its
-SHA-256 under `admin_trusted_device:<hash>` with a 30-day TTL, bound to the admin's email and a
+SHA-256 under `admin_trusted_device:<hash>` with a 1-year TTL, bound to the admin's email and a
 fingerprint of their current authenticator secret.
 
 - The **password is still required on every sign-in**; the token only replaces the code step.

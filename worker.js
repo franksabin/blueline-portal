@@ -495,7 +495,10 @@ async function checkRateLimit(env, scope, ip) {
   if (rec.count >= limit) return false;
   rec.count += 1;
   // Keep the original window's remaining TTL rather than resetting it.
-  const remaining = Math.max(1, windowSec - Math.floor((now - rec.windowStart) / 1000));
+  // Workers KV refuses an expirationTtl under 60 seconds, so a retry in the last
+  // minute of the window would otherwise throw and show "Internal server error".
+  // The windowStart check above still ends the window on time.
+  const remaining = Math.max(60, windowSec - Math.floor((now - rec.windowStart) / 1000));
   await env.PORTAL_KV.put(key, JSON.stringify(rec), { expirationTtl: remaining });
   return true;
 }
@@ -862,13 +865,13 @@ const TOTP_DIGITS = 6;
 const TOTP_ISSUER = 'BlueLine Advisors';
 const MFA_PENDING_TTL_SECONDS = 600; // 10 min to complete the second factor
 // "Remember this device": after a successful code, the browser can keep a random
-// device token for 30 days. On later sign-ins on that browser the token stands in
+// device token for a year. On later sign-ins on that browser the token stands in
 // for the 6-digit code — the PASSWORD IS STILL REQUIRED every time, so the token
 // alone never grants access. Only a SHA-256 of the token is stored. Each record is
 // bound to a fingerprint of the admin's current authenticator secret, so
 // resetting that admin's MFA (Settings) instantly invalidates every remembered
 // device for them.
-const ADMIN_TRUSTED_DEVICE_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
+const ADMIN_TRUSTED_DEVICE_TTL_SECONDS = 60 * 60 * 24 * 365; // 1 year (Frank, Dec 31, 2026; was 30 days)
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 function base32Encode(bytes) {
@@ -1059,7 +1062,7 @@ async function handleAdminMfaVerify(request, env, cors) {
     expirationTtl: ADMIN_SESSION_TTL_SECONDS,
   });
 
-  // Opt-in "remember this device for 30 days" — see ADMIN_TRUSTED_DEVICE_TTL_SECONDS.
+  // Opt-in "remember this device for a year" — see ADMIN_TRUSTED_DEVICE_TTL_SECONDS.
   let deviceToken = null;
   if (body.rememberDevice) {
     deviceToken = randomHex(32);
@@ -1071,7 +1074,7 @@ async function handleAdminMfaVerify(request, env, cors) {
   }
   await logAudit(env, pending.email, 'login', {
     mfa: usedBackup ? 'backup-code' : 'totp',
-    ...(deviceToken ? { rememberedDevice: '30 days' } : {}),
+    ...(deviceToken ? { rememberedDevice: '1 year' } : {}),
   });
   return json({ token, email: pending.email, usedBackup, deviceToken }, 200, cors);
 }
@@ -4269,26 +4272,27 @@ const COMPLIANCE_FOLDER_BASE = 'https://bluelineadvisors.sharepoint.com/sites/Bl
 // the folder for items that have none; the stored value can be edited freely.
 const COMPLIANCE_FOLDER_RULES = [
   [/adopt and distribute|compliance manual/i, ['Compliance Manual and Policies']],
-  [/quarterly compliance review/i, ['Annual Review', 'Calendar', 'Trade Review', '13H', 'Email Review']],
+  [/quarterly compliance review/i, ['Annual Review', 'Calendar', 'Trade Review', '13H', 'Employee Trading', 'Billing', 'Email Review']],
   [/year-end review memo/i, ['Annual Review', 'Business Continuity Plan']],
-  [/year-end review/i, ['Annual Review', 'Business Continuity Plan', 'Reg S-ID']],
-  [/operations review/i, ['Books and Records', 'Securities Pricing', 'Billing']],
+  [/year-end review/i, ['Annual Review', 'Business Continuity Plan', 'Reg S-ID', 'Marketing Materials Review', 'Retirement Plans']],
+  [/operations review/i, ['Books and Records', 'Securities Pricing']],
   [/advisory agreement|annual fee|billing/i, ['Billing']],
   [/books and records/i, ['Books and Records']],
   [/home office/i, ['Annual Cyber and Tech Review']],
   [/blotter|trading review/i, ['Trade Review', '13H']],
-  [/portfolio update|supervisory review/i, ['Supervisory Review of Client Objectives']],
+  [/portfolio update|portfolio exception|supervisory review/i, ['Supervisory Review of Client Objectives']],
   [/custodian and third-party manager/i, ['Custodian Review', 'Third Party Review']],
   [/marketing|website/i, ['Marketing Materials Review']],
   [/email/i, ['Email Review']],
   [/retirement plan/i, ['Retirement Plans']],
   [/aml/i, ['AML']],
-  [/cybersecurity review|technology review/i, ['Annual Cyber and Tech Review', 'AI']],
+  [/cybersecurity review|technology (and vendor )?review/i, ['Annual Cyber and Tech Review', 'AI', 'Vendor Review']],
   [/cybersecurity|incident response/i, ['Annual Cyber and Tech Review']],
   [/staff quarterly submissions/i, ['Employee Trading', 'Employee Attestation']],
   [/holdings report/i, ['Employee Trading', 'Employee Attestation']],
   [/13f/i, ['13F']],
   [/n-px/i, ['N-PX']],
+  [/form adv.*amendment/i, ['Annual Amendment', 'SLOAs']],
   [/form adv|firm brochure/i, ['Annual Amendment']],
   [/finra|iard|edgar|registration/i, ['IAR Review']],
 ];
