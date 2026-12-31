@@ -209,6 +209,41 @@ const anIsItem = (it) => (it.frequency === 'Annual' || AN_MEMO.test(it.item)) &&
 // The memo written early in a year closes out the year before.
 const anYear = (it) => { const [y, m] = String(it.dueDate).split('-').map(Number); return AN_MEMO.test(it.item) && m <= 3 ? y - 1 : y; };
 
+// "What to do" is stored as one paragraph: "Due Jun 30. 1) ... [R]. 2) ... [F]."
+// Shown as a numbered list with the codes spelled out. Text that isn't numbered
+// is shown as it is, and the saved text is never changed.
+const AN_CODES = { R: 'Required by rule', F: 'Firm policy' };
+function anCodes(text) {
+  return escapeHtml(text).replace(/\s*\[([^\]]*)\]/g, (all, code) => {
+    if (!/^[RF]\b/.test(code)) return all;
+    const words = code.split(/;\s*/).map((c) => c.replace(/^([RF])\b\s*(.*)$/, (m, k, more) => AN_CODES[k] + (more && !/^for\b/.test(more) ? ': ' : ' ') + more).trim()).join('; ');
+    return ` <span class="an-code">(${words})</span>`;
+  });
+}
+function anWhatHtml(raw) {
+  let text = String(raw || '').replace(/\s*Sign-off:\s*Owner, Date, Exceptions found, Action taken(, Reviewer)?\.?\s*/i, ' ').trim();
+  if (!text) return '';
+  let all = '';
+  text = text.replace(/\s*All steps \[([RF])\]\./, (m, k) => { all = `Every step: ${AN_CODES[k].toLowerCase()}.`; return ''; });
+  // Split on "1) ", "2) " only while the numbers run in order.
+  const steps = []; let rest = text; let intro = null;
+  for (let n = 1; ; n += 1) {
+    const m = new RegExp(`(^|\\s)${n}\\)\\s+`).exec(rest);
+    if (!m) { if (n === 1) return `<p>${anCodes(text)}</p>`; steps.push(rest.trim()); break; }
+    const before = rest.slice(0, m.index).trim();
+    if (n === 1) intro = before; else steps.push(before);
+    rest = rest.slice(m.index + m[0].length);
+  }
+  // A sentence after the last step's code belongs to the item, not that step.
+  let after = '';
+  const tail = /^([\s\S]*?\[[RF][^\]]*\]\.)\s+([\s\S]+)$/.exec(steps[steps.length - 1]);
+  if (tail) { steps[steps.length - 1] = tail[1]; after = tail[2]; }
+  if (/^Due [A-Z][a-z]+ \d+\.?$/.test(intro)) intro = ''; // the row already shows the date
+  const note = (t) => (t ? `<p class="an-note">${anCodes(t)}</p>` : '');
+  return note([intro, all].filter(Boolean).join(' '))
+    + `<ol class="an-steps">${steps.map((s) => `<li>${anCodes(s)}</li>`).join('')}</ol>` + note(after);
+}
+
 function anSignHtml(it, role) {
   const who = it[role];
   const on = it[`${role}Completed`];
@@ -227,10 +262,10 @@ function anStepHtml(it, open) {
   const links = folderLinks(it);
   return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
     <button type="button" class="qr-step-head" data-id="${id}" aria-expanded="${open}">
-      <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title">${escapeHtml(it.item)}</span>
+      <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item))}</span>
       <span class="qr-state ${d.overdue ? 'late' : ''}">${done ? 'Done' : `${escapeHtml(d.text)} · ${escapeHtml(shortName(turnOf(it)))}`}</span><span class="qr-chev"></span>
     </button>
-    ${open ? `<div class="qr-body">${it.whatToDo ? `<p>${escapeHtml(it.whatToDo)}</p>` : ''}${links ? `<p>${links}</p>` : ''}
+    ${open ? `<div class="qr-body">${anWhatHtml(it.whatToDo)}${links ? `<p>${links}</p>` : ''}
       ${anSignHtml(it, 'owner')}${it.reviewerRequired ? anSignHtml(it, 'reviewer') : ''}
       <button type="button" class="cmp-back an-details" data-id="${id}">Details and notes</button></div>` : ''}
   </section>`;

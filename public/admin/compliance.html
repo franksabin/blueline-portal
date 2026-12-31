@@ -194,6 +194,17 @@
   .qr-body .qr-note { margin: var(--sp-2) 0 0 var(--sp-3); padding-left: var(--sp-3); border-left: 3px solid var(--amber); font-size: var(--fs-sm); white-space: pre-wrap; }
   .qr-finish { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
   .qr-finish span { margin-right: auto; }
+  .an-steps { margin: 0 0 var(--sp-3); padding-left: 1.6em; } .an-steps li { padding: 4px 0 4px 4px; line-height: 1.5; }
+  .an-steps li::marker { color: var(--muted); font-weight: var(--fw-semibold); }
+  .an-code { font-size: var(--fs-xs); color: var(--muted); }
+  .qr-body .an-note { font-size: var(--fs-sm); color: var(--muted); }
+  #next-up { max-width: 860px; }
+  .nu { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--sp-4); padding: var(--sp-3) 0 var(--sp-2); }
+  .nu h2 { font-size: var(--fs-md, 1rem); color: var(--navy); margin: 0 var(--sp-4) var(--sp-1, 4px); }
+  .nu-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 56px; gap: var(--sp-3); width: 100%; padding: 5px var(--sp-4); border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .nu-row:hover { background: var(--sky-bg); }
+  .nu-row .nu-name { font-weight: var(--fw-medium); } .nu-row .nu-who { text-align: right; }
+  .nu-row .nu-due, .nu-row .nu-who, .nu-row small { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
   .fj { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--sky); border-radius: var(--radius); margin-bottom: var(--sp-4); }
   .fj summary { cursor: pointer; padding: var(--sp-3) var(--sp-4); display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: center; list-style: none; }
   .fj summary::-webkit-details-marker { display: none; }
@@ -451,6 +462,7 @@
         </select>
         <button type="button" class="btn btn-ghost btn-small hidden" id="fl-clear">Clear filters</button>
       </div>
+    <div id="next-up"></div>
     <div id="from-jenn"></div>
 
     <!-- ---------- Tracker ---------- -->
@@ -679,7 +691,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
-<script src="/admin/quarterly.js?v=20261230-2"></script>
+<script src="/admin/quarterly.js?v=20261231-1"></script>
 <script>
   initShell('compliance');
 
@@ -749,6 +761,27 @@
   }
 
   const isClosed = (it) => it.status === CLOSED;
+
+  // Short names for the screen only. The saved name never changes: it is what
+  // Details, the export and the folder rules use, and it shows on hover.
+  const SHORT_NAMES = [
+    [/^(\d{4}) year-end review memo\b.*/i, '$1 annual review memo'],
+    [/^Year-end review (\d{4})\b.*/i, '$1 year-end review'],
+    [/^Annual holdings reports and Annual Compliance Attestation.*/i, 'Annual holdings and attestations'],
+    [/^Annual Form ADV Updating Amendment.*/i, 'Form ADV annual amendment'],
+    [/^Annual Firm Brochure\b.*/i, 'Form ADV delivery to clients'],
+    [/^EDGAR Next annual confirmation.*/i, 'EDGAR account confirmation'],
+    [/^(Registration and continuing education check) before IARD renewal/i, '$1'],
+    [/^(Annual books and records) systems review.*/i, '$1 review'],
+    [/^(Staff quarterly submissions)\b.*?(\((?:Q[1-4])[^)]*\))\s*$/i, '$1 $2'],
+    [/^(Quarterly compliance review|Form 13F filing) (\(Q[1-4][^)]*\)).*/i, '$1 $2'],
+    [/^(Annual cybersecurity review|Annual operations review|Client portfolio exception review|Quarterly client portfolio update) \([^)]*\)$/i, '$1'],
+  ];
+  function shortItem(name) {
+    const n = String(name || '');
+    const rule = SHORT_NAMES.find(([re]) => re.test(n));
+    return rule ? n.replace(rule[0], rule[1]) : n;
+  }
 
   // ---------- Whose turn ----------
   // Read straight from the two sign-offs, so the stage can never disagree with
@@ -1179,6 +1212,27 @@
     </div>`;
   }
 
+  // ---------- Next up ----------
+  // The next five open items by due date, on the Quarterly and Annual pages, so
+  // something like "adopt the policies" isn't only in the full list. Overdue
+  // items are left out: both pages already flag those in red.
+  function renderNextUp() {
+    const wrap = document.getElementById('next-up');
+    const list = ['quarterly', 'annual'].includes(currentView)
+      ? allItems.filter((it) => !isClosed(it) && it.dueDate && !dueBits(it).overdue)
+        .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || String(a.item).localeCompare(String(b.item))).slice(0, 5)
+      : [];
+    if (!list.length) { wrap.innerHTML = ''; return; }
+    wrap.innerHTML = `<div class="nu"><h2>Next up</h2>${list.map((it) => `<button type="button" class="nu-row" data-id="${escapeHtml(it.id)}">
+      <span class="nu-due">${escapeHtml(dueBits(it).text.replace(/^Due (?=[A-Z])/, ''))}</span>
+      <span class="nu-name">${escapeHtml(shortItem(it.item))}${it.requirement === 'Required' ? '' : ' <small>(optional)</small>'}</span>
+      <span class="nu-who">${escapeHtml(shortName(turnOf(it)))}</span></button>`).join('')}</div>`;
+    wrap.querySelectorAll('.nu-row').forEach((b) => b.addEventListener('click', () => {
+      const it = allItems.find((x) => x.id === b.dataset.id);
+      if (it && qrIsReview(it)) { currentView = 'quarterly'; qrOpenQuarter[it.id] = true; render(); } else openDrawerEdit(b.dataset.id);
+    }));
+  }
+
   // ---------- From Jenn ----------
   // What the Alternate CCO sends the CCO each quarter without being asked. It
   // rides on the item she already has (staff submissions), so there is nothing
@@ -1308,7 +1362,7 @@
       const d = dueBits(it);
       return `<div class="cmp-grid cmp-row ${isClosed(it) ? 'done' : ''} ${it.requirement === 'Required' ? '' : 'optional'}" data-id="${escapeHtml(it.id)}">
         <div>
-          <div class="cmp-title">${escapeHtml(it.item)}</div>
+          <div class="cmp-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item))}</div>
           <div class="cmp-sub">
             <span class="due due-${d.state}">${escapeHtml(d.text)}</span>
             <span class="opt-chip">${it.requirement === 'Required' ? 'Required' : 'Optional'}</span>
@@ -2065,6 +2119,8 @@
     document.querySelectorAll('.qv').forEach((b) => b.classList.toggle('active',
       currentView === 'calendar' ? b.id === 'qv-cal' : b.dataset.go ? b.dataset.go === currentView : currentView === 'tracker' && b.dataset.qv === activeQuickView()));
     document.getElementById('flt-row').classList.toggle('hidden', ['quarterly', 'annual'].includes(currentView));
+    renderNextUp();
+    if (['quarterly', 'annual'].includes(currentView)) renderFromJenn(); // clears it when leaving the list
     if (currentView === 'dashboard') renderDashboard();
     else if (currentView === 'quarterly') renderQuarterly();
     else if (currentView === 'annual') renderAnnual();
