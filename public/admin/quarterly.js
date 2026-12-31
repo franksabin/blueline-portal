@@ -46,9 +46,9 @@ function qrSteps(it) {
     report('messages', 'Report: email and texts', 'Email Review', 'Hits from the keyword search.'),
     { id: 'finalFrank', title: 'Frank’s final sign-off', signs: [{ key: 'finalFrank', who: 'Frank', label: 'Final sign-off on all four reports', needs: reviewed, wait: 'After Jenn reviews all four' }],
       line: 'Confirm Jenn’s comments are resolved, then sign once for all four reports.' },
-    { id: 'frankOwn', title: 'Jenn’s final sign-off on Frank’s items', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Final sign-off', needs: reviewed, wait: 'After Jenn reviews all four' }],
+    { id: 'frankOwn', title: 'Jenn’s final review of Frank’s items', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Reviewed everything below', needs: reviewed, wait: 'After Jenn reviews all four' }],
       line: 'Only Jenn signs this. Check the reports against the data you pulled for:',
-      list: ['Client trades Frank placed or directed', 'Frank’s personal trades and preclearance', 'Frank’s attestation, including gifts and outside activities', 'Frank’s email and texts'] },
+      list: ['Client trades Frank placed or directed', 'Frank’s personal trades and preclearance', 'Frank’s attestation replies, including gifts and outside activities', 'Frank’s email and texts'] },
   ];
 }
 
