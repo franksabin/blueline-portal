@@ -42,19 +42,29 @@ const qrData = (q4) => [
 ].map((d) => ({ ...d, who: 'Jennifer' }));
 function qrSteps(it) {
   const q4 = qrQuarter(it).q === 4;
-  const report = (id, title, folder, line) => ({ id, title, folder, line, signs: [
+  const report = (id, title, folder, list) => ({ id, title, folder, line: 'Check:', list, signs: [
     { key: `${id}Run`, who: 'Frank', label: 'Ran the report' },
     { key: `${id}Jenn`, who: 'Jennifer', label: 'Reviewed it', needs: [`${id}Run`], wait: 'After Frank runs it' }] });
   const reviewed = QR_REPORTS.map((r) => `${r}Jenn`);
   return [
     { id: 'files', title: 'Data from Jenn', files: true, checks: qrData(q4), signs: [{ key: 'files', who: 'Jennifer', label: 'Sent everything to Frank', needs: qrData(q4).map((d) => d.key), wait: 'After every line is checked' }] },
-    report('trades', 'Report: client trades', 'Trade Review', 'Prices, allocation, staff trading ahead of clients, errors and large trader limits.'),
-    report('staff', 'Report: staff trades and attestations', 'Employee Trading', q4 ? 'Personal trades, preclearance, attestations and annual holdings.' : 'Personal trades, preclearance and attestations.'),
-    report('fees', 'Report: client fees', 'Billing', 'A sample of fees recalculated against signed agreements.'),
-    report('messages', 'Report: email and texts', 'Email Review', 'Hits from the keyword search.'),
-    report('marketing', 'Report: marketing', 'Marketing Materials Review', 'A sample approved before use, claims supported and required disclosures included.'),
+    report('trades', 'Report: client trades', 'Trade Review', [
+      'Execution prices and costs, allocation of aggregated trades, and trade errors',
+      'Front-running or preferential treatment',
+      'Trades Jenn entered',
+      'Large trader limits: no day reached 2 million shares or $20 million, and no month reached 20 million shares or $200 million. If one did, file Form 13H within 10 days']),
+    report('staff', 'Report: staff trades and attestations', 'Employee Trading', [
+      'Trade data or statements are in for every access person’s accounts',
+      'No personal trading ahead of clients, and any IPO or private investment was precleared',
+      'Every attestation reply is in, and each exception was followed up',
+      ...(q4 ? ['Every holdings confirmation, annual attestation and Code acknowledgment is in, and the access person list is current'] : [])]),
+    report('fees', 'Report: client fees', 'Billing', [
+      'A sample of fees recalculated against signed agreements: rates, valuation, household breakpoints and refunds on termination',
+      'Fees match Form ADV, and consent or notice is on file for any fee change']),
+    report('messages', 'Report: email and texts', 'Email Review', ['Every keyword search hit reviewed, and the results saved']),
+    report('marketing', 'Report: marketing', 'Marketing Materials Review', ['A sample was approved before use', 'Claims can be supported, and required disclosures are included']),
     { id: 'finalFrank', title: 'Frank’s final sign-off', signs: [{ key: 'finalFrank', who: 'Frank', label: 'Final sign-off on all five reports', needs: reviewed, wait: 'After Jenn reviews all five' }],
-      line: 'Confirm Jenn’s comments are resolved, then sign once for all five reports.' },
+      line: 'Confirm Jenn’s comments are resolved. Log each material exception with a responsible person and a target date. Then sign once for all five reports.' },
     { id: 'frankOwn', title: 'Jenn’s report and sign-off', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Signed off on Frank’s reports and items', needs: [...reviewed, 'finalFrank'], wait: 'After Frank’s final sign-off' }],
       line: 'Only Jenn signs this. Review Frank’s items in the five reports and note any exceptions:',
       list: ['Client trades Frank placed or directed', 'Frank’s personal trades and preclearance', 'Frank’s attestation replies, including gifts and outside activities', 'Frank’s email and texts'] },
@@ -271,7 +281,7 @@ function anWhatHtml(raw) {
   // must start a sentence, so "by Jan 1. Then" is not a step.
   const steps = []; let rest = text; let intro = null;
   for (let n = 1; ; n += 1) {
-    const m = new RegExp(`(?:(?:^|\\s)${n}\\)|(?<=^|[.:;]\\s)${n}\\.)\\s+`).exec(rest);
+    const m = new RegExp(`(?:(?:^|\\s)${n}\\)|(?<=^|[.:;\\]]\\s)${n}\\.)\\s+`).exec(rest);
     if (!m) { if (n === 1) return `<p>${anCodes(text)}</p>`; steps.push(rest.trim()); break; }
     const before = rest.slice(0, m.index).trim();
     if (n === 1) intro = before; else steps.push(before);
