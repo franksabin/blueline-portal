@@ -26,24 +26,29 @@ function qrFilesItem(it) {
     .filter(({ gap }) => gap >= 0 && gap <= 45).sort((a, b) => a.gap - b.gap).map(({ x }) => x)[0] || null;
 }
 
+// Jenn provides the data, Frank runs each report and Jenn reviews it, Frank signs
+// off on all of them, and Jenn signs off on whatever concerns Frank himself.
+const QR_REPORTS = ['trades', 'staff', 'fees', 'messages'];
 function qrSteps(it) {
   const q4 = qrQuarter(it).q === 4;
-  const both = (k) => [{ key: `${k}Jenn`, who: 'Jennifer', label: 'Reviewed' }, { key: `${k}Frank`, who: 'Frank', label: 'Final sign-off', after: `${k}Jenn` }];
+  const report = (id, title, folder, line) => ({ id, title, folder, line, signs: [
+    { key: `${id}Run`, who: 'Frank', label: 'Ran the report' },
+    { key: `${id}Jenn`, who: 'Jennifer', label: 'Reviewed it', needs: [`${id}Run`], wait: 'After Frank runs it' }] });
+  const reviewed = QR_REPORTS.map((r) => `${r}Jenn`);
   return [
-    { id: 'files', title: 'Files from Jenn', files: true, signs: [{ key: 'files', who: 'Jennifer', label: 'Files are in the folder' }],
+    { id: 'files', title: 'Data from Jenn', files: true, signs: [{ key: 'files', who: 'Jennifer', label: 'Data is in the folder' }],
       list: ['Client trade export and trade error file', 'Staff trade records and preclearance requests',
         q4 ? 'Quarterly and annual attestations, with holdings' : 'Quarterly attestations',
         'Billing file, agreements for the sampled accounts, and custodian fee debits', 'Email and text search results'] },
-    { id: 'trades', title: 'Client trades', folder: 'Trade Review', signs: both('trades'),
-      line: 'Prices, allocation, staff trading ahead of clients, errors and large trader limits.' },
-    { id: 'staff', title: 'Staff trades and attestations', folder: 'Employee Trading', signs: both('staff'),
-      line: q4 ? 'Personal trades, preclearance, attestations and annual holdings.' : 'Personal trades, preclearance and attestations.' },
-    { id: 'fees', title: 'Client fees', folder: 'Billing', signs: both('fees'),
-      line: 'A sample of fees recalculated against signed agreements.' },
-    { id: 'messages', title: 'Email and texts', folder: 'Email Review', signs: both('messages'),
-      line: 'Hits from the keyword search.' },
-    { id: 'frankOwn', title: 'Frank’s own activity', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Reviewed' }],
-      line: 'Frank’s personal trades, attestation, email and texts. Only Jenn signs this.' },
+    report('trades', 'Report: client trades', 'Trade Review', 'Prices, allocation, staff trading ahead of clients, errors and large trader limits.'),
+    report('staff', 'Report: staff trades and attestations', 'Employee Trading', q4 ? 'Personal trades, preclearance, attestations and annual holdings.' : 'Personal trades, preclearance and attestations.'),
+    report('fees', 'Report: client fees', 'Billing', 'A sample of fees recalculated against signed agreements.'),
+    report('messages', 'Report: email and texts', 'Email Review', 'Hits from the keyword search.'),
+    { id: 'finalFrank', title: 'Frank’s final sign-off', signs: [{ key: 'finalFrank', who: 'Frank', label: 'Final sign-off on all four reports', needs: reviewed, wait: 'After Jenn reviews all four' }],
+      line: 'Confirm Jenn’s comments are resolved, then sign once for all four reports.' },
+    { id: 'frankOwn', title: 'Jenn’s final sign-off on Frank’s items', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Final sign-off', needs: reviewed, wait: 'After Jenn reviews all four' }],
+      line: 'Only Jenn signs this. Check the reports against the data you pulled for:',
+      list: ['Client trades Frank placed or directed', 'Frank’s personal trades and preclearance', 'Frank’s attestation, including gifts and outside activities', 'Frank’s email and texts'] },
   ];
 }
 
@@ -55,6 +60,7 @@ function qrSigned(it, key) {
   }
   return (it.reviewChecks || {})[key] || null;
 }
+const qrReady = (it, s) => (s.needs || []).every((k) => qrSigned(it, k));
 const qrDone = (it, step) => step.signs.every((s) => qrSigned(it, s.key));
 const qrTurn = (it, step) => { const s = step.signs.find((x) => !qrSigned(it, x.key)); return s ? s.who : ''; };
 
@@ -71,9 +77,9 @@ function qrSignHtml(it, s) {
   const sig = qrSigned(it, s.key);
   const closed = isClosed(it);
   const mine = s.key === 'files' ? !!ME : ME === s.who;
-  const waiting = s.after && !qrSigned(it, s.after);
+  const waiting = !qrReady(it, s);
   const off = closed || !mine || (waiting && !sig);
-  const hint = sig ? `${escapeHtml(personName(sig.by))}, ${escapeHtml(fmtDay(sig.on))}` : waiting ? 'After Jenn' : '';
+  const hint = sig ? `${escapeHtml(personName(sig.by))}, ${escapeHtml(fmtDay(sig.on))}` : waiting ? s.wait : '';
   return `<label class="qr-sign ${sig ? 'on' : ''} ${off ? 'off' : ''}">
     <input type="checkbox" data-id="${escapeHtml(it.id)}" data-key="${s.key}" ${sig ? 'checked' : ''} ${off ? 'disabled' : ''} />
     <span><strong>${escapeHtml(shortName(s.who))}</strong> ${escapeHtml(s.label.toLowerCase())}</span><em>${hint}</em>
@@ -83,11 +89,11 @@ function qrSignHtml(it, s) {
 function qrStepHtml(it, step, open) {
   const done = qrDone(it, step);
   const turn = qrTurn(it, step);
-  const canSign = !isClosed(it) && !step.files && step.signs.some((s) => s.who === ME && !qrSigned(it, s.key) && (!s.after || qrSigned(it, s.after)));
+  const canSign = !isClosed(it) && !step.files && step.signs.some((s) => s.who === ME && !qrSigned(it, s.key) && qrReady(it, s));
   return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
     <button type="button" class="qr-step-head" data-id="${escapeHtml(it.id)}" data-step="${step.id}" aria-expanded="${open}">
       <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title">${escapeHtml(step.title)}</span>
-      <span class="qr-state">${done ? 'Done' : step.signs.length > 1 && turn === 'Jennifer' ? 'Not signed yet' : `With ${escapeHtml(shortName(turn))}`}</span><span class="qr-chev"></span>
+      <span class="qr-state">${done ? 'Done' : step.id !== 'files' && !qrSigned(it, 'files') && !step.signs.some((s) => qrSigned(it, s.key)) && QR_REPORTS.includes(step.id) ? 'Waiting for data' : step.signs.some((s) => !qrSigned(it, s.key) && qrReady(it, s)) ? `With ${escapeHtml(shortName(turn))}` : 'Not yet'}</span><span class="qr-chev"></span>
     </button>
     ${open ? `<div class="qr-body">
       ${step.line ? `<p>${escapeHtml(step.line)} ${qrFolder(it, step)}</p>` : ''}
@@ -117,9 +123,9 @@ function qrQuarterHtml(it, current) {
     ${open ? `<div class="qr-bar"><i style="width:${Math.round((closed ? 1 : n / steps.length) * 100)}%"></i></div>
       ${steps.map((s) => qrStepHtml(it, s, s.id === openStep)).join('')}
       <div class="qr-finish">
-        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : nextStep ? 'Check off every step to finish the quarter.' : ME === 'Frank' ? 'Every step is signed.' : 'Every step is signed. Frank finishes the quarter.'}</span>
+        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : nextStep ? 'Check off every step to finish the quarter.' : 'Every step is signed.'}</span>
         <button type="button" class="btn btn-ghost btn-small qr-print" data-id="${id}">Print record</button>
-        ${closed || ME !== 'Frank' ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${nextStep ? 'disabled' : ''}>Finish ${escapeHtml(label)}</button>`}
+        ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${nextStep ? 'disabled' : ''}>Finish ${escapeHtml(label)}</button>`}
       </div>` : ''}
   </div>`;
 }
@@ -152,8 +158,8 @@ async function qrTick(box) {
   const done = box.checked;
   const step = qrSteps(it).find((s) => s.signs.some((x) => x.key === key));
   const text = box.closest('.qr-body').querySelector('.qr-text');
-  if (!done && !(await askConfirm(key.endsWith('Jenn') && qrSigned(it, key.replace(/Jenn$/, 'Frank'))
-    ? 'Remove this sign-off? Frank’s final sign-off on this report is removed too.' : 'Remove this sign-off?', { okLabel: 'Remove' }))) { box.checked = true; return; }
+  if (!done && !(await askConfirm(qrSteps(it).some((x) => x.signs.some((s) => (s.needs || []).includes(key) && qrSigned(it, s.key)))
+    ? 'Remove this sign-off? Later sign-offs that relied on it are removed too.' : 'Remove this sign-off?', { okLabel: 'Remove' }))) { box.checked = true; return; }
   let ok;
   const files = key === 'files' && qrFilesItem(it);
   // Set before saving, because a save redraws the page. Once the whole step is
@@ -182,8 +188,8 @@ function qrPrint(it) {
   w.document.write(`<!doctype html><title>${escapeHtml(label)} Quarterly Compliance Review</title>
     <style>body{font:11pt Cambria,Georgia,serif;color:#1b2a41;margin:.7in}h1{font-size:18pt;margin:0}table{width:100%;border-collapse:collapse;margin-top:18px}th{background:#1b365d;color:#fff;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}td,th{padding:8px;border-bottom:1px solid #ccd3dd;vertical-align:top}td+td{width:27%}span{color:#566}</style>
     <h1>${escapeHtml(label)} Quarterly Compliance Review</h1><p>BlueLine Advisors LLC. ${isClosed(it) ? `Finished ${escapeHtml(fmtDay(it.completedAt))}.` : '<b>In progress. Not final.</b>'}</p>
-    <table><tr><th>Review</th><th>Jenn Young, Alternate CCO</th><th>Frank Sabin, CCO, final</th></tr>
-    ${qrSteps(it).map((s) => `<tr><td><b>${escapeHtml(s.title)}</b><br><span>${escapeHtml(s.line || s.list.join('; '))}</span></td><td>${cell(s.signs.find((x) => x.who === 'Jennifer'))}</td><td>${cell(s.signs.find((x) => x.who === 'Frank'))}</td></tr>`).join('')}</table>`);
+    <table><tr><th>Step</th><th>Frank Sabin, CCO</th><th>Jenn Young, Alternate CCO</th></tr>
+    ${qrSteps(it).map((s) => `<tr><td><b>${escapeHtml(s.title)}</b><br><span>${escapeHtml([s.line, (s.list || []).join('; ')].filter(Boolean).join(' '))}</span></td><td>${cell(s.signs.find((x) => x.who === 'Frank'))}</td><td>${cell(s.signs.find((x) => x.who === 'Jennifer'))}</td></tr>`).join('')}</table>`);
   w.document.close();
   w.focus(); w.print();
 }

@@ -4877,13 +4877,21 @@ async function handleAdminComplianceCreate(request, env, cors) {
   return json({ item: withComplianceStatus(base), created: 1 }, 200, cors);
 }
 
-// The Quarterly section. Who signs each line of a quarter's review; every
-// report takes Jenn's sign-off, then Frank's final one, and only Jenn signs for
-// Frank's own activity ('' = either). Mirrors public/admin/quarterly.js.
+// The quarterly review. Jenn provides the data; Frank runs each of the four
+// reports and Jenn reviews it; Frank then gives one final sign-off on all four;
+// and Jenn alone gives the final sign-off on whatever concerns Frank himself.
+// '' = either may sign. Mirrors public/admin/quarterly.js.
+const REVIEW_REPORTS = ['trades', 'staff', 'fees', 'messages'];
 const REVIEW_STEPS = {
-  files: '', frankOwn: 'Jennifer',
-  tradesJenn: 'Jennifer', tradesFrank: 'Frank', staffJenn: 'Jennifer', staffFrank: 'Frank',
-  feesJenn: 'Jennifer', feesFrank: 'Frank', messagesJenn: 'Jennifer', messagesFrank: 'Frank',
+  files: '',
+  ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Run`, 'Frank'], [`${r}Jenn`, 'Jennifer']])),
+  finalFrank: 'Frank', frankOwn: 'Jennifer',
+};
+// What has to be signed first. Clearing a line also clears what relied on it.
+const REVIEW_NEEDS = {
+  ...Object.fromEntries(REVIEW_REPORTS.map((r) => [`${r}Jenn`, [`${r}Run`]])),
+  finalFrank: REVIEW_REPORTS.map((r) => `${r}Jenn`),
+  frankOwn: REVIEW_REPORTS.map((r) => `${r}Jenn`),
 };
 const isStepReview = (item) => /^Quarterly compliance review/i.test(String(item.item || '')) && String(item.dueDate || '') >= '2027-01-01';
 const reviewUnsigned = (item) => Object.keys(REVIEW_STEPS).filter((k) => k !== 'files' && !(item.reviewChecks || {})[k]);
@@ -4899,12 +4907,14 @@ function applyReviewStep(next, step, adminEmail) {
   if (REVIEW_STEPS[key] && REVIEW_STEPS[key] !== me) return `Only ${REVIEW_STEPS[key] === 'Jennifer' ? 'Jenn' : 'Frank'} can sign this`;
   const checks = { ...(next.reviewChecks || {}) };
   if (step.done) {
-    if (key.endsWith('Frank') && !checks[key.replace(/Frank$/, 'Jenn')]) return 'Jenn signs before the final sign-off';
+    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : 'Jenn reviews all four reports first';
     checks[key] = { by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) };
   } else {
-    delete checks[key];
-    // The final sign-off relied on hers, so it goes too.
-    if (key.endsWith('Jenn')) delete checks[key.replace(/Jenn$/, 'Frank')];
+    const clear = (k) => {
+      delete checks[k];
+      Object.keys(REVIEW_NEEDS).filter((d) => checks[d] && REVIEW_NEEDS[d].includes(k)).forEach(clear);
+    };
+    clear(key);
   }
   next.reviewChecks = checks;
   return '';
@@ -4941,7 +4951,8 @@ async function handleAdminComplianceUpdate(request, env, cors, id) {
     if (stepError) return json({ error: stepError }, 400, cors);
   }
   if (isStepReview(items[idx]) && (body.complete || body.finishReview)) {
-    if (!body.finishReview || complianceSoloApprover(adminEmail) !== 'Frank') return json({ error: 'Frank finishes this in the Quarterly section' }, 400, cors);
+    // Either may close it: by then both final sign-offs are on record.
+    if (!body.finishReview || !complianceSoloApprover(adminEmail)) return json({ error: 'Finish this from the quarterly review' }, 400, cors);
     if (reviewUnsigned(next).length) return json({ error: 'Every step must be signed before the quarter is finished' }, 400, cors);
     const c = next.reviewChecks;
     const last = (who) => Object.keys(REVIEW_STEPS).filter((k) => REVIEW_STEPS[k] === who).map((k) => c[k]).sort((a, b) => b.on.localeCompare(a.on))[0];
