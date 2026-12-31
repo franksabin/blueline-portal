@@ -211,10 +211,11 @@ function anWhatHtml(raw) {
   if (!text) return '';
   let all = '';
   text = text.replace(/\s*All steps \[([RF])\]\./, (m, k) => { all = `Every step: ${AN_CODES[k].toLowerCase()}.`; return ''; });
-  // Split on "1) ", "2) " only while the numbers run in order.
+  // Split on "1) " or "1. " only while the numbers run in order. "1."
+  // must start a sentence, so "by Jan 1. Then" is not a step.
   const steps = []; let rest = text; let intro = null;
   for (let n = 1; ; n += 1) {
-    const m = new RegExp(`(^|\\s)${n}\\)\\s+`).exec(rest);
+    const m = new RegExp(`(?:(?:^|\\s)${n}\\)|(?<=^|[.:;]\\s)${n}\\.)\\s+`).exec(rest);
     if (!m) { if (n === 1) return `<p>${anCodes(text)}</p>`; steps.push(rest.trim()); break; }
     const before = rest.slice(0, m.index).trim();
     if (n === 1) intro = before; else steps.push(before);
