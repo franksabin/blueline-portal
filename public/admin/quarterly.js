@@ -100,7 +100,7 @@ function qrStepHtml(it, step, open) {
       ${step.list ? `<ul>${step.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}
       ${canSign ? `<textarea class="input qr-text" rows="2" maxlength="1000" aria-label="Comments" placeholder="${QR_REPORTS.includes(step.id) && ME === 'Jennifer' ? 'Your comments on this report' : 'Exceptions or comments, if any'}. Write these before you check the box."></textarea>` : ''}
       ${step.signs.map((s) => qrSignHtml(it, s)).join('')}
-      ${step.id === 'frankOwn' ? `<button type="button" class="btn btn-ghost btn-small qr-jenn" data-id="${escapeHtml(it.id)}">Print Jenn’s report</button>` : ''}
+      ${step.id === 'frankOwn' ? `<button type="button" class="btn btn-ghost btn-small qr-jenn" style="margin-top:10px" data-id="${escapeHtml(it.id)}">Print Jenn’s report</button>` : ''}
     </div>` : ''}
   </section>`;
 }
@@ -209,14 +209,14 @@ function qrPrintJenn(it) {
   const files = qrSigned(it, 'files');
   w.document.write(`<!doctype html><title>${escapeHtml(label)} Alternate CCO Report</title>
     <style>body{font:11pt Cambria,Georgia,serif;color:#1b2a41;margin:.7in}h1{font-size:18pt;margin:0}h2{font-size:13pt;margin:22px 0 6px;color:#1b365d}table{width:100%;border-collapse:collapse}th{background:#1b365d;color:#fff;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}td,th{padding:8px;border-bottom:1px solid #ccd3dd;vertical-align:top}td:nth-child(2),td:nth-child(3){width:17%}td:nth-child(4){width:36%}</style>
-    <h1>${escapeHtml(label)} Alternate CCO Report</h1><p>BlueLine Advisors LLC. Prepared by Jenn Young, Alternate CCO. ${sig ? '' : '<b>In progress. Not signed.</b>'}</p>
+    <h1>${escapeHtml(label)} Alternate CCO Report</h1><p>BlueLine Advisors LLC. Prepared by Jennifer Young, Alternate CCO. ${sig ? '' : '<b>In progress. Not signed.</b>'}</p>
     <p>Data provided: ${day(files)}</p>
     <h2>Review of the CCO’s reports</h2>
     <table><tr><th>Report</th><th>Run by Frank</th><th>Reviewed by Jenn</th><th>Jenn’s comments</th></tr>
     ${steps.filter((s) => QR_REPORTS.includes(s.id)).map((s) => { const g = qrSigned(it, `${s.id}Jenn`); const t = s.title.replace('Report: ', ''); return `<tr><td>${escapeHtml(t.charAt(0).toUpperCase() + t.slice(1))}</td><td>${day(qrSigned(it, `${s.id}Run`))}</td><td>${day(g)}</td><td>${g ? escapeHtml(g.note || 'None') : ''}</td></tr>`; }).join('')}</table>
     <h2>Review of the CCO’s own items</h2><ul>${own.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
     <p><b>Exceptions or comments:</b> ${sig ? escapeHtml(sig.note || 'None') : ''}</p>
-    <h2>Sign-off</h2><p>${sig ? `Signed by ${escapeHtml(personName(sig.by))}, Alternate CCO, ${escapeHtml(fmtDay(sig.on))}.` : '<b>Not signed</b>'}</p>`);
+    <h2>Sign-off</h2><p>${sig ? `Signed by Jennifer Young, Alternate CCO (${escapeHtml(sig.by)}), ${escapeHtml(fmtDay(sig.on))}.` : '<b>Not signed</b>'}</p>`);
   w.document.close();
   w.focus(); w.print();
 }
