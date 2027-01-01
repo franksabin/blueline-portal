@@ -4878,22 +4878,21 @@ async function handleAdminComplianceCreate(request, env, cors) {
 }
 
 // The quarterly review. Jenn provides the data, line by line; Frank runs each
-// report and Jenn reviews it; Frank then gives one final sign-off on all of them;
-// and Jenn alone gives the final sign-off on whatever concerns Frank himself.
+// report and sends it to Jenn; she reviews it and sends it back; Frank gives each
+// one final approval; and Jenn alone signs off last on whatever concerns Frank.
 // '' = either may sign. Mirrors public/admin/quarterly.js.
 const REVIEW_DATA = ['dataAttest', 'dataStaff', 'dataTrades', 'dataFees', 'dataMessages', 'dataMarketing', 'dataWeb', 'dataChanges'];
 const REVIEW_REPORTS = ['trades', 'staff', 'fees', 'messages', 'marketing'];
 const REVIEW_STEPS = {
   files: '',
   ...Object.fromEntries(REVIEW_DATA.map((k) => [k, 'Jennifer'])),
-  ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Run`, 'Frank'], [`${r}Jenn`, 'Jennifer']])),
-  finalFrank: 'Frank', frankOwn: 'Jennifer',
+  ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Run`, 'Frank'], [`${r}Jenn`, 'Jennifer'], [`${r}Final`, 'Frank']])),
+  frankOwn: 'Jennifer',
 };
 // What has to be signed first. Clearing a line also clears what relied on it.
 const REVIEW_NEEDS = {
-  ...Object.fromEntries(REVIEW_REPORTS.map((r) => [`${r}Jenn`, [`${r}Run`]])),
-  finalFrank: REVIEW_REPORTS.map((r) => `${r}Jenn`),
-  frankOwn: [...REVIEW_REPORTS.map((r) => `${r}Jenn`), 'finalFrank'],
+  ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Jenn`, [`${r}Run`]], [`${r}Final`, [`${r}Jenn`]]])),
+  frankOwn: REVIEW_REPORTS.map((r) => `${r}Final`),
 };
 const isStepReview = (item) => /^Quarterly compliance review/i.test(String(item.item || '')) && String(item.dueDate || '') >= '2027-01-01';
 const reviewUnsigned = (item) => Object.keys(REVIEW_STEPS).filter((k) => k !== 'files' && !(item.reviewChecks || {})[k]);
@@ -4906,10 +4905,26 @@ function applyReviewStep(next, step, adminEmail) {
   if (!me) return 'Only Frank or Jenn can sign this';
   if (!isStepReview(next) || !Object.hasOwn(REVIEW_STEPS, key)) return 'Unknown review step';
   if (next.completedAt) return 'This quarter is finished. Reopen it first';
+  // Frank returns a reviewed report to Jenn instead of approving it. Her earlier
+  // review and his reason are kept in the log, so nothing said is lost.
+  if (step.back) {
+    const report = key.replace(/Jenn$/, '');
+    const was = (next.reviewChecks || {})[key];
+    if (!REVIEW_REPORTS.includes(report) || !key.endsWith('Jenn')) return 'Only a report can be sent back';
+    if (me !== 'Frank') return 'Only Frank can send this back to Jenn';
+    if (!was) return 'Jenn has not reviewed this yet';
+    const checks = { ...next.reviewChecks };
+    delete checks[key]; delete checks[`${report}Final`]; delete checks.frankOwn;
+    next.reviewChecks = checks;
+    next.reviewLog = [...(next.reviewLog || []),
+      { report, did: 'Reviewed', by: was.by, on: was.on, note: was.note || '' },
+      { report, did: 'Sent back to Jenn', by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) }].slice(-100);
+    return '';
+  }
   if (REVIEW_STEPS[key] && REVIEW_STEPS[key] !== me) return `Only ${REVIEW_STEPS[key] === 'Jennifer' ? 'Jenn' : 'Frank'} can sign this`;
   const checks = { ...(next.reviewChecks || {}) };
   if (step.done) {
-    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank gives his final sign-off first' : 'Jenn reviews every report first';
+    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank approves all five reports first' : 'Jenn reviews this report first';
     checks[key] = { by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) };
   } else {
     const clear = (k) => {
@@ -5281,7 +5296,7 @@ async function handleAdminComplianceImport(request, env, cors) {
   // Sign-offs already given on an open quarterly review survive an import.
   created.forEach((it) => {
     const old = dropped.find((x) => x.reviewChecks && x.item === it.item && x.dueDate === it.dueDate);
-    if (old) it.reviewChecks = old.reviewChecks;
+    if (old) { it.reviewChecks = old.reviewChecks; if (old.reviewLog) it.reviewLog = old.reviewLog; }
   });
   created.forEach((it) => { if (!it.folder) it.folder = defaultComplianceFolder(it); });
 
