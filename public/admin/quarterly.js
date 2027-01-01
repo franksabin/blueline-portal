@@ -127,8 +127,9 @@ function qrHistory(it, step) {
   const rows = [
     ...[step.signs[0]].map((s) => [s, qrSigned(it, s.key)]).filter(([, g]) => g).map(([s, g]) => ({ ...g, did: s.label })),
     ...(it.reviewLog || []).filter((l) => l.report === step.id),
-    ...step.signs.slice(1).map((s) => [s, qrSigned(it, s.key)]).filter(([, g]) => g).map(([s, g]) => ({ ...g, did: s.label })),
+    ...step.signs.slice(1).map((s) => [s, qrSigned(it, s.key)]).filter(([, g]) => g).map(([s, g]) => ({ ...g, did: g.submitted ? 'Submitted it as done' : s.label })),
   ];
+  if (step.id === 'frankOwn' && it.reviewLog) rows.push(...rows.splice(0, qrSigned(it, 'ownSent') ? 1 : 0)); // the latest send goes last
   return rows.length ? `<div class="qr-hist">${rows.map((g) => `<p><strong>${escapeHtml(personName(g.by))}</strong> ${escapeHtml(g.did.charAt(0).toLowerCase() + g.did.slice(1))}, ${escapeHtml(fmtDay(g.on))}${g.note ? `<br><span>${escapeHtml(g.note)}</span>` : ''}</p>`).join('')}</div>` : '';
 }
 
@@ -138,13 +139,14 @@ function qrSendHtml(it, step) {
   const id = escapeHtml(it.id);
   const btn = (key, act, text, kind) => `<button type="button" class="btn ${kind || 'btn-primary'} btn-small qr-go" data-id="${id}" data-key="${step.id}${key}" data-act="${act}">${text}</button>`;
   const turn = qrHolder(it, step);
-  const last = { review: 'Run', final: 'Jenn', done: 'Final' }[stage];
-  const undo = last && !qrSigned(it, 'frankOwn') && step.signs.some((s) => s.key === step.id + last && s.who === ME) ? btn(last, 'undo', stage === 'done' ? 'Undo approval' : 'Take it back', 'btn-ghost') : '';
+  const fin = qrSigned(it, `${step.id}Final`);
+  const last = { review: 'Run', final: 'Jenn', done: fin && fin.submitted ? 'Jenn' : 'Final' }[stage];
+  const undo = last && !qrSigned(it, 'frankOwn') && step.signs.some((s) => s.key === step.id + last && s.who === ME) ? btn(last, 'undo', last === 'Final' ? 'Undo approval' : 'Take it back', 'btn-ghost') : '';
   if (stage === 'done' || !ME) return undo ? `<div class="qr-acts">${undo}</div>` : '';
   if (turn !== ME) return `<div class="qr-acts"><span>${stage === 'run' ? 'Frank hasn’t sent this yet.' : `With ${shortName(turn)} for ${stage === 'review' ? 'review' : 'final approval'}.`}</span>${undo}</div>`;
   return `<textarea class="input qr-text" rows="2" maxlength="1000" aria-label="Comments" placeholder="${stage === 'review' ? 'Your comments for Frank' : 'Comments for Jenn, if any'}"></textarea>
     <div class="qr-acts">${stage === 'run' ? btn('Run', 'send', 'Report done, send to Jenn for review')
-    : stage === 'review' ? btn('Jenn', 'send', 'Reviewed, send back to Frank')
+    : stage === 'review' ? btn('Jenn', 'submit', 'Reviewed, submit as done') + btn('Jenn', 'send', 'Send back to Frank', 'btn-ghost')
       : btn('Final', 'send', 'Give final approval') + btn('Jenn', 'back', 'Send back to Jenn', 'btn-ghost')}</div>`;
 }
 
@@ -154,7 +156,7 @@ function qrLineHtml(it, step) {
   const done = qrDone(it, step);
   const d = dueBits(it);
   const report = QR_REPORTS.includes(step.id);
-  const who = !report ? (qrSigned(it, 'ownSent') ? 'From Frank, to sign' : qrReady(it, step.signs[0]) ? 'Ready to send to Jenn' : 'After all five are approved')
+  const who = !report ? (qrSigned(it, 'ownSent') ? 'From Frank, to sign' : qrReady(it, step.signs[0]) ? 'Ready to send to Jenn' : 'After all five are done')
     : { run: !QR_FEEDS[step.id].length ? 'Ready to run' : QR_FEEDS[step.id].every((k) => qrSigned(it, k)) ? 'Data is in, ready to run' : 'Waiting for data', review: 'From Frank, to review', final: 'Back from Jenn, to approve' }[qrStage(it, step.id)];
   const last = step.id === 'frankOwn' && done;
   const sent = !report && qrSigned(it, 'ownSent');
@@ -168,7 +170,8 @@ function qrLineHtml(it, step) {
       <p>${escapeHtml(step.line)} ${qrFolder(it, step)}</p>
       ${step.list ? `<ul>${step.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}
       ${report ? qrHistory(it, step) + qrSendHtml(it, step) : `${mine ? '<textarea class="input qr-text" rows="2" maxlength="1000" aria-label="Comments" placeholder="Exceptions or comments, if any. Write them before you check the box."></textarea>' : ''}
-      ${sent ? `${qrHistory(it, { ...step, signs: step.signs.slice(0, 1) })}${qrSignHtml(it, step.signs[1])}` : ''}
+      ${!sent ? qrHistory(it, { ...step, signs: step.signs.slice(0, 1) }) : ''}
+      ${sent ? `${qrHistory(it, { ...step, signs: step.signs.slice(0, 1) })}${qrSignHtml(it, step.signs[1])}${mine ? `<div class="qr-acts"><button type="button" class="btn btn-ghost btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="frankOwn" data-act="back">Send back to Frank</button></div>` : ''}` : ''}
       ${!sent && ME === 'Frank' ? `<div class="qr-acts"><button type="button" class="btn btn-primary btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="ownSent" data-act="send" ${qrReady(it, step.signs[0]) ? '' : 'disabled'}>Send to Jenn for final sign-off</button></div>` : ''}
       ${sent && !done && ME === 'Frank' ? `<div class="qr-acts"><button type="button" class="btn btn-ghost btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="ownSent" data-act="undo">Take it back</button></div>` : ''}
       <div class="qr-acts">${qrActs(it)}${last && ME && !qrSigned(it, 'files') ? '<span>Jenn still has to check “sent everything to Frank.”</span>' : last && ME ? `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${escapeHtml(it.id)}">Finish review</button>` : ''}</div>`}
@@ -206,11 +209,12 @@ async function qrGo(btn) {
   const { key, act } = btn.dataset;
   const text = btn.closest('.qr-body').querySelector('.qr-text');
   const note = text ? text.value.trim() : '';
-  if (act === 'back' && !note) { setStatus('Tell Jenn what to look at, then send it back.'); text.focus(); text.placeholder = 'Tell Jenn what to look at'; return; }
+  const to = key === 'frankOwn' ? 'Frank' : 'Jenn';
+  if (act === 'back' && !note) { setStatus(`Tell ${to} what to look at, then send it back.`); text.focus(); text.placeholder = `Tell ${to} what to look at`; return; }
   const was = anOpenStep;
   if (act !== 'undo') anOpenStep = ''; // it has moved on
-  const said = act === 'undo' ? 'It’s back with you.' : act === 'back' ? 'Sent back to Jenn.' : key === 'ownSent' ? 'Sent to Jenn for final sign-off.' : key.endsWith('Run') ? 'Sent to Jenn for review.' : key.endsWith('Jenn') ? 'Sent back to Frank for final approval.' : 'Approved.';
-  const step = act === 'back' ? { key, back: true, note } : { key, done: act === 'send', note };
+  const said = act === 'undo' ? 'It’s back with you.' : act === 'submit' ? 'Submitted. It’s done.' : act === 'back' ? `Sent back to ${to}.` : key === 'ownSent' ? 'Sent to Jenn for final sign-off.' : key.endsWith('Run') ? 'Sent to Jenn for review.' : key.endsWith('Jenn') ? 'Sent back to Frank for final approval.' : 'Approved.';
+  const step = act === 'back' ? { key, back: true, note } : { key, done: act === 'send' || act === 'submit', submit: act === 'submit', note };
   if (!(await saveStep(btn, { reviewStep: step }, said))) anOpenStep = was;
 }
 // Same for an item that one person does and the other reviews.
@@ -218,10 +222,11 @@ async function anGo(btn) {
   const it = allItems.find((x) => x.id === btn.dataset.id);
   const { act } = btn.dataset;
   const was = anOpenStep;
+  if (act === 'reopen' && !(await askConfirm('Reopen this item? Its sign-off is removed and it needs signing again.', { okLabel: 'Reopen' }))) return;
   if (act === 'back') { if (await sendBack(btn)) { anOpenStep = ''; renderHome(); } return; }
   if (act !== 'undo') anOpenStep = '';
-  const ok = await saveStep(btn, act === 'send' ? { ownerCompleted: todayIso() } : act === 'undo' ? { ownerCompleted: '' } : { reviewerCompleted: todayIso(), complete: true },
-    act === 'send' ? `Sent to ${shortName(it.reviewer)} for review.` : act === 'undo' ? 'It’s back with you.' : 'Done.');
+  const ok = await saveStep(btn, act === 'close' ? { complete: true, singleSignoff: true, singleSignoffReason: '' } : act === 'reopen' ? { complete: false, ownerCompleted: '', reviewerCompleted: '' } : act === 'send' ? { ownerCompleted: todayIso() } : act === 'undo' ? { ownerCompleted: '' } : { reviewerCompleted: todayIso(), complete: true },
+    act === 'send' ? `Sent to ${shortName(it.reviewer)} for review.` : act === 'undo' ? 'It’s back with you.' : act === 'reopen' ? 'Reopened.' : 'Done.');
   if (!ok) anOpenStep = was;
 }
 
@@ -258,12 +263,12 @@ async function qrTick(box) {
 function qrPrint(it) {
   const w = window.open('', '_blank');
   if (!w) { setStatus('Allow pop-ups for this site to print the record.'); return; }
-  const cell = (s) => { const g = s && qrSigned(it, s.key); return !s ? '' : g ? `${escapeHtml(personName(g.by))}<br>${escapeHtml(fmtDay(g.on))}${g.note ? `<br><i>${escapeHtml(g.note)}</i>` : ''}` : '<b>Not signed</b>'; };
+  const cell = (s) => { const g = s && qrSigned(it, s.key); return !s ? '' : g ? `${escapeHtml(personName(g.by))}<br>${escapeHtml(fmtDay(g.on))}${g.submitted ? '<br>Submitted as done' : ''}${g.note ? `<br><i>${escapeHtml(g.note)}</i>` : ''}` : '<b>Not signed</b>'; };
   const { label } = qrQuarter(it);
   w.document.write(`<!doctype html><title>${escapeHtml(label)} Quarterly Compliance Review</title>
     <style>body{font:11pt Cambria,Georgia,serif;color:#1b2a41;margin:.7in}h1{font-size:18pt;margin:0}table{width:100%;border-collapse:collapse;margin-top:18px}th{background:#1b365d;color:#fff;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}td,th{padding:8px;border-bottom:1px solid #ccd3dd;vertical-align:top}td+td{width:20%}span{color:#566}</style>
     <h1>${escapeHtml(label)} Quarterly Compliance Review</h1><p>BlueLine Advisors LLC. ${isClosed(it) ? `Finished ${escapeHtml(fmtDay(it.completedAt))}.` : '<b>In progress. Not final.</b>'}</p>
-    <table><tr><th>Step</th><th>Frank Sabin, CCO</th><th>Jennifer Young, Alternate CCO</th><th>Final approval, CCO</th></tr>
+    <table><tr><th>Step</th><th>Frank Sabin, CCO</th><th>Jennifer Young, Alternate CCO</th><th>Final approval</th></tr>
     ${qrSteps(it).map((s) => `<tr><td><b>${escapeHtml(s.title)}</b><br><span>${escapeHtml([s.line, (s.list || (s.checks || []).map((c) => c.label)).join('; ')].filter(Boolean).join(' '))}</span></td><td>${cell(s.signs.find((x) => x.who === 'Frank'))}</td><td>${cell(s.signs.find((x) => x.who === 'Jennifer'))}</td><td>${cell(s.signs[2])}</td></tr>${(it.reviewLog || []).filter((l) => l.report === s.id).map((l) => `<tr><td colspan="4"><span>Earlier: ${escapeHtml(personName(l.by))}, ${escapeHtml(fmtDay(l.on))}. ${escapeHtml(l.did)}${l.note ? `: ${escapeHtml(l.note)}` : '.'}</span></td></tr>`).join('')}`).join('')}</table>`);
   w.document.close();
   w.focus(); w.print();
@@ -354,9 +359,13 @@ function anSendHtml(it) {
   const btn = (act, text, kind) => `<button type="button" class="btn ${kind || 'btn-primary'} btn-small an-go" data-id="${id}" data-act="${act}">${text}</button>`;
   const sent = !!it.ownerCompleted;
   const [o, r] = [shortName(it.owner), shortName(it.reviewer)];
+  if (isClosed(it)) {
+    return `<div class="qr-hist"><p><strong>${escapeHtml(personName(it.completedBy) || o)}</strong> finished it without a second review, ${escapeHtml(fmtDay(it.completedAt))}</p></div>
+      ${ME ? `<div class="qr-acts">${btn('reopen', 'Reopen', 'btn-ghost')}</div>` : ''}`;
+  }
   return `${sent ? `<div class="qr-hist"><p><strong>${escapeHtml(personName(it.ownerCompletedBy) || o)}</strong> finished it and sent it to ${escapeHtml(r)}, ${escapeHtml(fmtDay(it.ownerCompleted))}</p></div>` : ''}
-    <div class="qr-acts">${!sent ? (ME === it.owner ? btn('send', `Done, send to ${escapeHtml(r)} for review`) : `<span>With ${escapeHtml(o)}. It comes to ${escapeHtml(r)} next.</span>`)
-    : ME === it.reviewer ? btn('ok', it.reviewer === 'Frank' ? 'Give final approval' : 'Reviewed, mark it done') + btn('back', `Send back to ${escapeHtml(o)}`, 'btn-ghost')
+    <div class="qr-acts">${!sent ? (ME === it.owner ? btn('close', 'I’m done, close it') + btn('send', `Send to ${escapeHtml(r)} for review`, 'btn-ghost') : `<span>With ${escapeHtml(o)}. It comes to ${escapeHtml(r)} next.</span>`)
+    : ME === it.reviewer ? btn('ok', it.reviewer === 'Frank' ? 'Give final approval' : 'Reviewed, submit as done') + btn('back', `Send back to ${escapeHtml(o)}`, 'btn-ghost')
       : `<span>With ${escapeHtml(r)} for review.</span>${ME === it.owner ? btn('undo', 'Take it back', 'btn-ghost') : ''}`}</div>`;
 }
 
@@ -375,7 +384,7 @@ function anStepHtml(it, open) {
       <span class="qr-state ${d.overdue ? 'late' : ''}">${done ? 'Done' : `${escapeHtml(d.text)} · ${escapeHtml(anWho(it))}`}</span><span class="qr-chev"></span>
     </button>
     ${open ? `<div class="qr-body">${review ? `${qrDataHtml(review, data)}${data.signs.map((s) => qrSignHtml(review, s)).join('')}` : `${anWhatHtml(it.whatToDo)}${links ? `<p>${links}</p>` : ''}
-      ${it.reviewerRequired && !done ? anSendHtml(it) : `${anSignHtml(it, 'owner')}${it.reviewerRequired ? anSignHtml(it, 'reviewer') : ''}`}`}
+      ${it.reviewerRequired && (!done || it.singleSignoff) ? anSendHtml(it) : `${anSignHtml(it, 'owner')}${it.reviewerRequired ? anSignHtml(it, 'reviewer') : ''}`}`}
       <button type="button" class="cmp-back an-details" data-id="${id}">Details and notes</button></div>` : ''}
   </section>`;
 }

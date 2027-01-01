@@ -4908,6 +4908,18 @@ function applyReviewStep(next, step, adminEmail) {
   if (next.completedAt) return 'This quarter is finished. Reopen it first';
   // Frank returns a reviewed report to Jenn instead of approving it. Her earlier
   // review and his reason are kept in the log, so nothing said is lost.
+  if (step.back && key === 'frankOwn') {
+    const was = (next.reviewChecks || {}).ownSent;
+    if (me !== 'Jennifer') return 'Only Jenn can send this back';
+    if (!was) return 'Frank has not sent this yet';
+    const checks = { ...next.reviewChecks };
+    delete checks.ownSent; delete checks.frankOwn;
+    next.reviewChecks = checks;
+    next.reviewLog = [...(next.reviewLog || []),
+      { report: key, did: 'Sent this to Jenn', by: was.by, on: was.on, note: was.note || '' },
+      { report: key, did: 'Sent it back to Frank', by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) }].slice(-100);
+    return '';
+  }
   if (step.back) {
     const report = key.replace(/Jenn$/, '');
     const was = (next.reviewChecks || {})[key];
@@ -4927,6 +4939,9 @@ function applyReviewStep(next, step, adminEmail) {
   if (step.done) {
     if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank sends this to Jenn first' : key === 'ownSent' ? 'Approve all five reports first' : 'Jenn reviews this report first';
     checks[key] = { by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) };
+    // Jenn may finish a report herself instead of sending it back to Frank.
+    // It is recorded as hers, never as his approval.
+    if (step.submit && key.endsWith('Jenn')) checks[key.replace(/Jenn$/, 'Final')] = { by: adminEmail, on: easternDay(), note: '', submitted: true };
   } else {
     const clear = (k) => {
       delete checks[k];
