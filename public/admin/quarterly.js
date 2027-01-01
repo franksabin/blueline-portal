@@ -115,7 +115,6 @@ function qrCheckHtml(it, c) {
 const qrDataHtml = (it, step) => `<div class="qr-lines">${step.checks.map((c) => qrCheckHtml(it, c)).join('')}</div>`;
 
 function qrStepHtml(it, step, open) {
-  const linked = step.files && qrFilesItem(it); // Jenn's own row holds the boxes
   const done = qrDone(it, step);
   const turn = qrTurn(it, step);
   const canSign = !isClosed(it) && !step.files && step.signs.some((s) => s.who === ME && !qrSigned(it, s.key) && qrReady(it, s));
@@ -127,24 +126,27 @@ function qrStepHtml(it, step, open) {
     ${open ? `<div class="qr-body">
       ${step.line ? `<p>${escapeHtml(step.line)} ${qrFolder(it, step)}</p>` : ''}
       ${step.list ? `<ul>${step.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}
-      ${linked ? `<p>${step.checks.filter((c) => qrSigned(it, c.key)).length} of ${step.checks.length} lines checked. The list is “Quarterly data checklist” under Jenn’s name.</p>` : step.checks ? qrDataHtml(it, step) : ''}
+      ${step.checks ? qrDataHtml(it, step) : ''}
       ${canSign ? `<textarea class="input qr-text" rows="2" maxlength="1000" aria-label="Comments" placeholder="${QR_REPORTS.includes(step.id) && ME === 'Jennifer' ? 'Your comments on this report' : 'Exceptions or comments, if any'}. Write these before you check the box."></textarea>` : ''}
-      ${linked ? '' : step.signs.map((s) => qrSignHtml(it, s)).join('')}
+      ${step.signs.map((s) => qrSignHtml(it, s)).join('')}
       ${step.id === 'frankOwn' ? `<button type="button" class="btn btn-ghost btn-small qr-jenn" style="margin-top:10px" data-id="${escapeHtml(it.id)}">Print Jenn’s report</button>` : ''}
     </div>` : ''}
   </section>`;
 }
 
 function qrQuarterHtml(it, current) {
-  const steps = qrSteps(it);
+  // Jenn's data is its own row under her name, so it isn't repeated as a step.
+  const data = qrSteps(it)[0];
+  const steps = qrSteps(it).slice(qrFilesItem(it) ? 1 : 0);
+  const waiting = !qrDone(it, data);
   const closed = isClosed(it);
   const n = steps.filter((s) => qrDone(it, s)).length;
   const id = escapeHtml(it.id);
   const open = it.id in qrOpenQuarter ? qrOpenQuarter[it.id] : it.id === current;
   const nextStep = steps.find((s) => !qrDone(it, s));
-  const openStep = it.id in qrOpenStep ? qrOpenStep[it.id] : (closed || !nextStep ? '' : nextStep.id);
+  const openStep = it.id in qrOpenStep ? qrOpenStep[it.id] : (closed || !nextStep || (waiting && nextStep.id !== 'files' && !n) ? '' : nextStep.id);
   const d = dueBits(it);
-  const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : `${n} of ${steps.length} done`;
+  const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : waiting && steps[0].id !== 'files' && !n ? `Waiting for Jenn’s data, ${data.checks.filter((c) => qrSigned(it, c.key)).length} of ${data.checks.length} in` : `${n} of ${steps.length} done`;
   return `<div class="qr-q ${closed ? 'closed' : ''}">
     <button type="button" class="qr-q-head" data-id="${id}" aria-expanded="${open}">
       <span class="qr-q-name">Quarterly review covering ${escapeHtml(qrQuarter(it).label)}</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
@@ -153,9 +155,9 @@ function qrQuarterHtml(it, current) {
     ${open ? `<div class="qr-bar"><i style="width:${Math.round((closed ? 1 : n / steps.length) * 100)}%"></i></div>
       ${steps.map((s) => qrStepHtml(it, s, s.id === openStep)).join('')}
       <div class="qr-finish">
-        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : nextStep ? 'Check off every step to finish the quarter.' : 'Every step is signed.'}</span>
+        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : nextStep ? 'Check off every step to finish the quarter.' : waiting ? 'Waiting for Jenn’s data.' : 'Every step is signed.'}</span>
         <button type="button" class="btn btn-ghost btn-small qr-print" data-id="${id}">Print record</button>
-        ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${nextStep ? 'disabled' : ''}>Finish review</button>`}
+        ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${nextStep || waiting ? 'disabled' : ''}>Finish review</button>`}
       </div>` : ''}
   </div>`;
 }
