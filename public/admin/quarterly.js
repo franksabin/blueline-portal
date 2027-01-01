@@ -48,25 +48,25 @@ function qrSteps(it) {
   const reviewed = QR_REPORTS.map((r) => `${r}Jenn`);
   return [
     { id: 'files', title: 'Data from Jenn', files: true, checks: qrData(q4), signs: [{ key: 'files', who: 'Jennifer', label: 'Sent everything to Frank', needs: qrData(q4).map((d) => d.key), wait: 'After every line is checked' }] },
-    report('trades', 'Report: client trades', 'Trade Review', [
+    report('trades', 'Client trades', 'Trade Review', [
       'Execution prices and costs, allocation of aggregated trades, and trade errors',
       'Front-running or preferential treatment',
       'Trades Jenn entered',
       'Large trader limits: no day reached 2 million shares or $20 million, and no month reached 20 million shares or $200 million. If one did, file Form 13H within 10 days']),
-    report('staff', 'Report: staff trades and attestations', 'Employee Trading', [
+    report('staff', 'Staff trades and attestations', 'Employee Trading', [
       'Trade data or statements are in for every access person’s accounts',
       'No personal trading ahead of clients, and any IPO or private investment was precleared',
       'Every attestation reply is in, and each exception was followed up',
       ...(q4 ? ['Every holdings confirmation, annual attestation and Code acknowledgment is in, and the access person list is current'] : [])]),
-    report('fees', 'Report: client fees', 'Billing', [
+    report('fees', 'Client fees', 'Billing', [
       'A sample of fees recalculated against signed agreements: rates, valuation, household breakpoints and refunds on termination',
       'Fees match Form ADV, and consent or notice is on file for any fee change']),
-    report('messages', 'Report: email and texts', 'Email Review', ['Every keyword search hit reviewed, and the results saved']),
-    report('marketing', 'Report: marketing', 'Marketing Materials Review', ['A sample was approved before use', 'Claims can be supported, and required disclosures are included']),
+    report('messages', 'Email and texts', 'Email Review', ['Every keyword search hit reviewed, and the results saved']),
+    report('marketing', 'Marketing', 'Marketing Materials Review', ['A sample was approved before use', 'Claims can be supported, and required disclosures are included']),
     { id: 'finalFrank', title: 'Frank’s final sign-off', signs: [{ key: 'finalFrank', who: 'Frank', label: 'Final sign-off on all five reports', needs: reviewed, wait: 'After Jenn reviews all five' }],
       line: 'Confirm Jenn’s comments are resolved. Log each material exception with a responsible person and a target date. Then sign once for all five reports.' },
     { id: 'frankOwn', title: 'Jenn’s report and sign-off', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Signed off on Frank’s reports and items', needs: [...reviewed, 'finalFrank'], wait: 'After Frank’s final sign-off' }],
-      line: 'Only Jenn signs this. Review Frank’s items in the five reports and note any exceptions:',
+      line: 'Review Frank’s items in the five reports and note any exceptions:',
       list: ['Client trades Frank placed or directed', 'Frank’s personal trades and preclearance', 'Frank’s attestation replies, including gifts and outside activities', 'Frank’s email and texts'] },
   ];
 }
@@ -79,9 +79,10 @@ function qrSigned(it, key) {
   }
   return (it.reviewChecks || {})[key] || null;
 }
+// The data lines each report is built from.
+const QR_FEEDS = { trades: ['dataTrades'], staff: ['dataStaff', 'dataAttest', 'dataChanges'], fees: ['dataFees'], messages: ['dataMessages'], marketing: ['dataMarketing', 'dataWeb'] };
 const qrReady = (it, s) => (s.needs || []).every((k) => qrSigned(it, k));
 const qrDone = (it, step) => step.signs.every((s) => qrSigned(it, s.key));
-const qrTurn = (it, step) => { const s = step.signs.find((x) => !qrSigned(it, x.key)); return s ? s.who : ''; };
 
 function qrFolder(it, step) {
   if (!step.folder || !folderBase) return '';
@@ -114,50 +115,66 @@ function qrCheckHtml(it, c) {
 }
 const qrDataHtml = (it, step) => `<div class="qr-lines">${step.checks.map((c) => qrCheckHtml(it, c)).join('')}</div>`;
 
-function qrStepHtml(it, step, open) {
-  const done = qrDone(it, step);
-  const turn = qrTurn(it, step);
-  const canSign = !isClosed(it) && !step.files && step.signs.some((s) => s.who === ME && !qrSigned(it, s.key) && qrReady(it, s));
-  return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
-    <button type="button" class="qr-step-head" data-id="${escapeHtml(it.id)}" data-step="${step.id}" aria-expanded="${open}">
-      <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title">${escapeHtml(step.title)}</span>
-      <span class="qr-state">${done ? 'Done' : step.id !== 'files' && !qrSigned(it, 'files') && !step.signs.some((s) => qrSigned(it, s.key)) && QR_REPORTS.includes(step.id) ? 'Waiting for data' : step.files || step.signs.some((s) => !qrSigned(it, s.key) && qrReady(it, s)) ? `With ${escapeHtml(shortName(turn))}` : 'Not yet'}</span><span class="qr-chev"></span>
-    </button>
-    ${open ? `<div class="qr-body">
-      ${step.line ? `<p>${escapeHtml(step.line)} ${qrFolder(it, step)}</p>` : ''}
-      ${step.list ? `<ul>${step.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}
-      ${step.checks ? qrDataHtml(it, step) : ''}
-      ${canSign ? `<textarea class="input qr-text" rows="2" maxlength="1000" aria-label="Comments" placeholder="${QR_REPORTS.includes(step.id) && ME === 'Jennifer' ? 'Your comments on this report' : 'Exceptions or comments, if any'}. Write these before you check the box."></textarea>` : ''}
-      ${step.signs.map((s) => qrSignHtml(it, s)).join('')}
-      ${step.id === 'frankOwn' ? `<button type="button" class="btn btn-ghost btn-small qr-jenn" style="margin-top:10px" data-id="${escapeHtml(it.id)}">Print Jenn’s report</button>` : ''}
-    </div>` : ''}
-  </section>`;
+// One box in the grid. Highlighted when that person can sign it now.
+function qrBoxHtml(it, s, name, fed) {
+  const sig = qrSigned(it, s.key);
+  const ready = qrReady(it, s);
+  const off = isClosed(it) || ME !== s.who || (!ready && !sig);
+  if (sig && off) return `<span class="qg-c off" title="${escapeHtml(`${personName(sig.by)}, ${fmtDay(sig.on)}`)}"><b class="qg-ok" role="img" aria-label="${escapeHtml(`${shortName(s.who)} signed: ${name}`)}">&check;</b><em>${escapeHtml(fmtDay(sig.on).replace(/, \d{4}$/, ''))}</em></span>`;
+  return `<label class="qg-c ${sig ? 'on' : ''} ${off ? 'off' : ''} ${!off && !sig && fed ? 'now' : ''}" title="${escapeHtml(sig ? `${personName(sig.by)}, ${fmtDay(sig.on)}` : ready ? '' : s.wait || '')}">
+    <input type="checkbox" aria-label="${escapeHtml(`${shortName(s.who)}: ${name}`)}" data-id="${escapeHtml(it.id)}" data-key="${s.key}" ${sig ? 'checked' : ''} ${off ? 'disabled' : ''} />
+    ${sig ? `<em>${escapeHtml(fmtDay(sig.on).replace(/, \d{4}$/, ''))}</em>` : ''}</label>`;
 }
 
+// One row of the grid. Clicking the name shows what to check and a comment box.
+function qrRowHtml(it, row, openId) {
+  const open = row.id === openId;
+  const signs = row.steps.flatMap((s) => s.signs);
+  const fed = row.feeds ? row.feeds.every((k) => qrSigned(it, k)) : null;
+  const canSign = !isClosed(it) && signs.some((s) => s.who === ME && !qrSigned(it, s.key) && qrReady(it, s));
+  const notes = signs.map((s) => [s, qrSigned(it, s.key)]).filter(([, g]) => g && g.note);
+  return `<div class="qg-item ${row.feeds ? '' : 'final'}">
+    <div class="qg-row">
+      <button type="button" class="qr-step-head qg-name" data-id="${escapeHtml(it.id)}" data-step="${row.id}" aria-expanded="${open}"><span>${escapeHtml(row.title)}</span><span class="qr-chev"></span></button>
+      <span class="qg-d ${fed ? 'in' : ''}">${row.feeds ? (fed ? 'In' : 'Not in') : ''}</span>
+      ${['Frank', 'Jennifer'].map((w) => qrBoxHtml(it, signs.find((s) => s.who === w), row.title, fed !== false)).join('')}
+    </div>
+    ${notes.map(([s, g]) => `<p class="qr-note"><strong>${escapeHtml(shortName(s.who))}:</strong> ${escapeHtml(g.note)}</p>`).join('')}
+    ${open ? `<div class="qg-more">
+      ${row.steps.map((s) => `${s.line ? `<p>${row.feeds ? '' : `<strong>${s.signs[0].who === 'Frank' ? 'Frank' : 'Jenn'}:</strong> `}${escapeHtml(s.line)} ${qrFolder(it, s)}</p>` : ''}${s.list ? `<ul>${s.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}`).join('')}
+      ${canSign ? '<textarea class="input qr-text" rows="2" maxlength="1000" aria-label="Comments" placeholder="Comments, if any. Write them before you check your box."></textarea>' : ''}
+      ${row.feeds ? '' : `<button type="button" class="btn btn-ghost btn-small qr-jenn" data-id="${escapeHtml(it.id)}">Print Jenn’s report</button>`}
+    </div>` : ''}
+  </div>`;
+}
+
+
 function qrQuarterHtml(it, current) {
-  // Jenn's data is its own row under her name, so it isn't repeated as a step.
-  const data = qrSteps(it)[0];
-  const steps = qrSteps(it).slice(qrFilesItem(it) ? 1 : 0);
-  const waiting = !qrDone(it, data);
+  const all = qrSteps(it);
+  const data = all[0];
+  const rows = [...all.filter((s) => QR_REPORTS.includes(s.id)).map((s) => ({ id: s.id, title: s.title, steps: [s], feeds: QR_FEEDS[s.id] })),
+    { id: 'final', title: 'Final sign-off', steps: all.filter((s) => s.id === 'finalFrank' || s.id === 'frankOwn') }];
   const closed = isClosed(it);
-  const n = steps.filter((s) => qrDone(it, s)).length;
+  const n = rows.filter((x) => x.steps.every((s) => qrDone(it, s))).length;
+  const got = data.checks.filter((c) => qrSigned(it, c.key)).length;
+  const ready = n === rows.length && qrDone(it, data);
   const id = escapeHtml(it.id);
   const open = it.id in qrOpenQuarter ? qrOpenQuarter[it.id] : it.id === current;
-  const nextStep = steps.find((s) => !qrDone(it, s));
-  const openStep = it.id in qrOpenStep ? qrOpenStep[it.id] : (closed || !nextStep || (waiting && nextStep.id !== 'files' && !n) ? '' : nextStep.id);
   const d = dueBits(it);
-  const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : waiting && steps[0].id !== 'files' && !n ? `Waiting for Jenn’s data, ${data.checks.filter((c) => qrSigned(it, c.key)).length} of ${data.checks.length} in` : `${n} of ${steps.length} done`;
+  const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : `${n} of ${rows.length} done`;
   return `<div class="qr-q ${closed ? 'closed' : ''}">
     <button type="button" class="qr-q-head" data-id="${id}" aria-expanded="${open}">
       <span class="qr-q-name">Quarterly review covering ${escapeHtml(qrQuarter(it).label)}</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
       <span class="qr-q-due ${d.overdue ? 'late' : ''}">${closed ? '' : escapeHtml(d.text)}</span><span class="qr-chev"></span>
     </button>
-    ${open ? `<div class="qr-bar"><i style="width:${Math.round((closed ? 1 : n / steps.length) * 100)}%"></i></div>
-      ${steps.map((s) => qrStepHtml(it, s, s.id === openStep)).join('')}
+    ${open ? `<div class="qg">
+      <div class="qg-row qg-head"><span>Report</span><span>Jenn’s data</span><span>Frank ran it</span><span>Jenn reviewed</span></div>
+      ${rows.map((x) => qrRowHtml(it, x, qrOpenStep[it.id])).join('')}</div>
+      ${qrFilesItem(it) ? '' : `<div class="qr-body">${qrDataHtml(it, data)}${data.signs.map((s) => qrSignHtml(it, s)).join('')}</div>`}
       <div class="qr-finish">
-        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : nextStep ? 'Check off every step to finish the quarter.' : waiting ? 'Waiting for Jenn’s data.' : 'Every step is signed.'}</span>
+        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : ready ? 'Every box is signed.' : got < data.checks.length ? `Jenn’s data: ${got} of ${data.checks.length} in.` : 'Click a report to see what to check or add a comment.'}</span>
         <button type="button" class="btn btn-ghost btn-small qr-print" data-id="${id}">Print record</button>
-        ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${nextStep || waiting ? 'disabled' : ''}>Finish review</button>`}
+        ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${ready ? '' : 'disabled'}>Finish review</button>`}
       </div>` : ''}
   </div>`;
 }
@@ -173,7 +190,7 @@ function qrWire(wrap) {
     qrOpenStep[el.dataset.id] = el.getAttribute('aria-expanded') === 'true' ? '' : el.dataset.step;
     renderHome(); refocus(`.qr-step-head[data-id="${el.dataset.id}"][data-step="${el.dataset.step}"]`);
   });
-  on('.qr-body input[data-key]', 'change', qrTick);
+  on('.qr-body input[data-key], .qg input[data-key]', 'change', qrTick);
   on('.qr-close', 'click', async (el) => {
     const it = allItems.find((x) => x.id === el.dataset.id);
     if (await askConfirm(`Finish the review covering ${qrQuarter(it).label}? The sign-offs are locked after this.`, { okLabel: 'Finish' })) {
@@ -190,7 +207,7 @@ async function qrTick(box) {
   const key = box.dataset.key;
   const done = box.checked;
   const step = qrSteps(it).find((s) => [...s.signs, ...(s.checks || [])].some((x) => x.key === key));
-  const text = box.closest('.qr-body').querySelector('.qr-text');
+  const text = box.closest('.qr-body, .qg-item').querySelector('.qr-text');
   if (!done && !(await askConfirm(qrSteps(it).some((x) => x.signs.some((s) => (s.needs || []).includes(key) && qrSigned(it, s.key)))
     ? 'Remove this sign-off? Later sign-offs that relied on it are removed too.' : 'Remove this sign-off?', { okLabel: 'Remove' }))) { box.checked = true; return; }
   let ok;
@@ -199,11 +216,7 @@ async function qrTick(box) {
   const wasRow = anOpenStep;
   if (row) anOpenStep = row;
   const files = key === 'files' && qrFilesItem(it);
-  // Set before saving, because a save redraws the page. Once the whole step is
-  // signed, forget the opened step so the next unfinished one opens.
   const was = qrOpenStep[it.id];
-  if (done && step.signs.every((s) => s.key === key || qrSigned(it, s.key))) delete qrOpenStep[it.id];
-  else qrOpenStep[it.id] = step.id;
   if (files) {
     const own = files.owner === ME && !files.reviewerRequired;
     box.dataset.id = files.id;
@@ -248,7 +261,7 @@ function qrPrintJenn(it) {
     <p>Data provided: ${day(files)}</p>
     <h2>Review of the CCO’s reports</h2>
     <table><tr><th>Report</th><th>Run by Frank</th><th>Reviewed by Jenn</th><th>Jenn’s comments</th></tr>
-    ${steps.filter((s) => QR_REPORTS.includes(s.id)).map((s) => { const g = qrSigned(it, `${s.id}Jenn`); const t = s.title.replace('Report: ', ''); return `<tr><td>${escapeHtml(t.charAt(0).toUpperCase() + t.slice(1))}</td><td>${day(qrSigned(it, `${s.id}Run`))}</td><td>${day(g)}</td><td>${g ? escapeHtml(g.note || 'None') : ''}</td></tr>`; }).join('')}</table>
+    ${steps.filter((s) => QR_REPORTS.includes(s.id)).map((s) => { const g = qrSigned(it, `${s.id}Jenn`); return `<tr><td>${escapeHtml(s.title)}</td><td>${day(qrSigned(it, `${s.id}Run`))}</td><td>${day(g)}</td><td>${g ? escapeHtml(g.note || 'None') : ''}</td></tr>`; }).join('')}</table>
     <h2>Review of the CCO’s own items</h2><ul>${own.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
     <p><b>Exceptions or comments:</b> ${sig ? escapeHtml(sig.note || 'None') : ''}</p>
     <h2>Sign-off</h2><p>${sig ? `Signed by Jennifer Young, Alternate CCO (${escapeHtml(sig.by)}), ${escapeHtml(fmtDay(sig.on))}.` : '<b>Not signed</b>'}</p>`);
