@@ -4887,12 +4887,13 @@ const REVIEW_STEPS = {
   files: '',
   ...Object.fromEntries(REVIEW_DATA.map((k) => [k, 'Jennifer'])),
   ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Run`, 'Frank'], [`${r}Jenn`, 'Jennifer'], [`${r}Final`, 'Frank']])),
-  frankOwn: 'Jennifer',
+  ownSent: 'Frank', frankOwn: 'Jennifer',
 };
 // What has to be signed first. Clearing a line also clears what relied on it.
 const REVIEW_NEEDS = {
   ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Jenn`, [`${r}Run`]], [`${r}Final`, [`${r}Jenn`]]])),
-  frankOwn: REVIEW_REPORTS.map((r) => `${r}Final`),
+  ownSent: REVIEW_REPORTS.map((r) => `${r}Final`),
+  frankOwn: ['ownSent'],
 };
 const isStepReview = (item) => /^Quarterly compliance review/i.test(String(item.item || '')) && String(item.dueDate || '') >= '2027-01-01';
 const reviewUnsigned = (item) => Object.keys(REVIEW_STEPS).filter((k) => k !== 'files' && !(item.reviewChecks || {})[k]);
@@ -4914,7 +4915,7 @@ function applyReviewStep(next, step, adminEmail) {
     if (me !== 'Frank') return 'Only Frank can send this back to Jenn';
     if (!was) return 'Jenn has not reviewed this yet';
     const checks = { ...next.reviewChecks };
-    delete checks[key]; delete checks[`${report}Final`]; delete checks.frankOwn;
+    delete checks[key]; delete checks[`${report}Final`]; delete checks.ownSent; delete checks.frankOwn;
     next.reviewChecks = checks;
     next.reviewLog = [...(next.reviewLog || []),
       { report, did: 'Reviewed', by: was.by, on: was.on, note: was.note || '' },
@@ -4924,7 +4925,7 @@ function applyReviewStep(next, step, adminEmail) {
   if (REVIEW_STEPS[key] && REVIEW_STEPS[key] !== me) return `Only ${REVIEW_STEPS[key] === 'Jennifer' ? 'Jenn' : 'Frank'} can sign this`;
   const checks = { ...(next.reviewChecks || {}) };
   if (step.done) {
-    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank approves all five reports first' : 'Jenn reviews this report first';
+    if ((REVIEW_NEEDS[key] || []).some((k) => !checks[k])) return key.endsWith('Jenn') ? 'Frank runs the report before Jenn reviews it' : key === 'frankOwn' ? 'Frank sends this to Jenn first' : key === 'ownSent' ? 'Approve all five reports first' : 'Jenn reviews this report first';
     checks[key] = { by: adminEmail, on: easternDay(), note: String(step.note || '').trim().slice(0, 1000) };
   } else {
     const clear = (k) => {

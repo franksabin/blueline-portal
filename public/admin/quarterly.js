@@ -60,7 +60,9 @@ function qrSteps(it) {
       'Fees match Form ADV, and consent or notice is on file for any fee change']),
     report('messages', 'Email and texts report', 'Email Review', ['Every keyword search hit reviewed, and the results saved']),
     report('marketing', 'Marketing report', 'Marketing Materials Review', ['Website changes, posts, emails and presentations used this quarter: a sample was approved before use', 'Claims can be supported, and required disclosures are included']),
-    { id: 'frankOwn', title: 'Sign-off on Frank’s reports and items', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Signed off on Frank’s reports and items', needs: QR_REPORTS.map((r) => `${r}Final`), wait: 'After Frank approves all five' }],
+    { id: 'frankOwn', title: 'Jenn’s final sign-off on Frank’s reports and items', signs: [
+      { key: 'ownSent', who: 'Frank', label: 'Sent this to Jenn', needs: QR_REPORTS.map((r) => `${r}Final`) },
+      { key: 'frankOwn', who: 'Jennifer', label: 'Signed off on Frank’s reports and items', needs: ['ownSent'] }],
       line: 'Review Frank’s items in the five reports and note any exceptions:',
       list: ['Client trades Frank placed or directed', 'Frank’s personal trades and preclearance', 'Frank’s attestation replies, including gifts and outside activities', 'Frank’s email and texts'] },
   ];
@@ -118,7 +120,7 @@ const qrDataHtml = (it, step) => `<div class="qr-lines">${step.checks.map((c) =>
 // Once finished, the whole review is one line among the done items.
 // Whose turn a report is: run (Frank), review (Jenn), final (Frank), done.
 const qrStage = (it, id) => (!qrSigned(it, `${id}Run`) ? 'run' : !qrSigned(it, `${id}Jenn`) ? 'review' : !qrSigned(it, `${id}Final`) ? 'final' : 'done');
-const qrHolder = (it, step) => (step.id === 'frankOwn' || qrStage(it, step.id) === 'review' ? 'Jennifer' : 'Frank');
+const qrHolder = (it, step) => (step.id === 'frankOwn' ? (qrSigned(it, 'ownSent') ? 'Jennifer' : 'Frank') : qrStage(it, step.id) === 'review' ? 'Jennifer' : 'Frank');
 
 // What has happened to a report so far, oldest first, with every comment.
 function qrHistory(it, step) {
@@ -152,10 +154,11 @@ function qrLineHtml(it, step) {
   const done = qrDone(it, step);
   const d = dueBits(it);
   const report = QR_REPORTS.includes(step.id);
-  const who = !report ? (qrReady(it, step.signs[0]) ? 'Ready for Jenn' : 'After Frank’s approvals')
+  const who = !report ? (qrSigned(it, 'ownSent') ? 'From Frank, to sign' : qrReady(it, step.signs[0]) ? 'Ready to send to Jenn' : 'After all five are approved')
     : { run: !QR_FEEDS[step.id].length ? 'Ready to run' : QR_FEEDS[step.id].every((k) => qrSigned(it, k)) ? 'Data is in, ready to run' : 'Waiting for data', review: 'From Frank, to review', final: 'Back from Jenn, to approve' }[qrStage(it, step.id)];
   const last = step.id === 'frankOwn' && done;
-  const mine = !report && !done && ME === 'Jennifer' && qrReady(it, step.signs[0]);
+  const sent = !report && qrSigned(it, 'ownSent');
+  const mine = sent && !done && ME === 'Jennifer';
   return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
     <button type="button" class="qr-step-head" data-id="${escapeHtml(key)}" aria-expanded="${open}">
       <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title">${escapeHtml(step.title)} <span class="an-code">${escapeHtml(qrQuarter(it).label)}</span></span>
@@ -165,7 +168,9 @@ function qrLineHtml(it, step) {
       <p>${escapeHtml(step.line)} ${qrFolder(it, step)}</p>
       ${step.list ? `<ul>${step.list.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}
       ${report ? qrHistory(it, step) + qrSendHtml(it, step) : `${mine ? '<textarea class="input qr-text" rows="2" maxlength="1000" aria-label="Comments" placeholder="Exceptions or comments, if any. Write them before you check the box."></textarea>' : ''}
-      ${step.signs.map((s) => qrSignHtml(it, s)).join('')}
+      ${sent ? `${qrHistory(it, { ...step, signs: step.signs.slice(0, 1) })}${qrSignHtml(it, step.signs[1])}` : ''}
+      ${!sent && ME === 'Frank' ? `<div class="qr-acts"><button type="button" class="btn btn-primary btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="ownSent" data-act="send" ${qrReady(it, step.signs[0]) ? '' : 'disabled'}>Send to Jenn for final sign-off</button></div>` : ''}
+      ${sent && !done && ME === 'Frank' ? `<div class="qr-acts"><button type="button" class="btn btn-ghost btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="ownSent" data-act="undo">Take it back</button></div>` : ''}
       <div class="qr-acts">${qrActs(it)}${last && ME && !qrSigned(it, 'files') ? '<span>Jenn still has to check “sent everything to Frank.”</span>' : last && ME ? `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${escapeHtml(it.id)}">Finish review</button>` : ''}</div>`}
     </div>` : ''}
   </section>`;
@@ -204,7 +209,7 @@ async function qrGo(btn) {
   if (act === 'back' && !note) { setStatus('Tell Jenn what to look at, then send it back.'); text.focus(); text.placeholder = 'Tell Jenn what to look at'; return; }
   const was = anOpenStep;
   if (act !== 'undo') anOpenStep = ''; // it has moved on
-  const said = act === 'undo' ? 'It’s back with you.' : act === 'back' ? 'Sent back to Jenn.' : key.endsWith('Run') ? 'Sent to Jenn for review.' : key.endsWith('Jenn') ? 'Sent back to Frank for final approval.' : 'Approved.';
+  const said = act === 'undo' ? 'It’s back with you.' : act === 'back' ? 'Sent back to Jenn.' : key === 'ownSent' ? 'Sent to Jenn for final sign-off.' : key.endsWith('Run') ? 'Sent to Jenn for review.' : key.endsWith('Jenn') ? 'Sent back to Frank for final approval.' : 'Approved.';
   const step = act === 'back' ? { key, back: true, note } : { key, done: act === 'send', note };
   if (!(await saveStep(btn, { reviewStep: step }, said))) anOpenStep = was;
 }
