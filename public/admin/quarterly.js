@@ -7,7 +7,6 @@ const QR_FILES_ITEM = /^Staff quarterly submissions/i;
 const QR_FROM = '2027-01-01'; // earlier quarters were done the old way
 
 let qrOpenStep = {};     // item id -> step the user opened ('' = all closed)
-let qrOpenQuarter = {};  // item id -> true/false once the user has clicked
 
 const qrIsReview = (it) => QR_ITEM.test(it.item) && String(it.dueDate) >= QR_FROM;
 
@@ -135,7 +134,7 @@ function qrRowHtml(it, row, openId) {
   const notes = signs.map((s) => [s, qrSigned(it, s.key)]).filter(([, g]) => g && g.note);
   return `<div class="qg-item ${row.feeds ? '' : 'final'}">
     <div class="qg-row">
-      <button type="button" class="qr-step-head qg-name" data-id="${escapeHtml(it.id)}" data-step="${row.id}" aria-expanded="${open}"><span>${escapeHtml(row.title)}</span><span class="qr-chev"></span></button>
+      <button type="button" class="qr-step-head qg-name" data-id="${escapeHtml(it.id)}" data-step="${row.id}" aria-expanded="${open}"><span>${escapeHtml(row.title)}</span><span class="qg-link">${open ? 'Hide details' : 'Details'}</span></button>
       <span class="qg-d ${fed ? 'in' : ''}">${row.feeds ? (fed ? 'In' : 'Not in') : ''}</span>
       ${['Frank', 'Jennifer'].map((w) => qrBoxHtml(it, signs.find((s) => s.who === w), row.title, fed !== false)).join('')}
     </div>
@@ -149,7 +148,7 @@ function qrRowHtml(it, row, openId) {
 }
 
 
-function qrQuarterHtml(it, current) {
+function qrQuarterHtml(it) {
   const all = qrSteps(it);
   const data = all[0];
   const rows = [...all.filter((s) => QR_REPORTS.includes(s.id)).map((s) => ({ id: s.id, title: s.title, steps: [s], feeds: QR_FEEDS[s.id] })),
@@ -159,33 +158,28 @@ function qrQuarterHtml(it, current) {
   const got = data.checks.filter((c) => qrSigned(it, c.key)).length;
   const ready = n === rows.length && qrDone(it, data);
   const id = escapeHtml(it.id);
-  const open = it.id in qrOpenQuarter ? qrOpenQuarter[it.id] : it.id === current;
   const d = dueBits(it);
   const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : `${n} of ${rows.length} done`;
   return `<div class="qr-q ${closed ? 'closed' : ''}">
-    <button type="button" class="qr-q-head" data-id="${id}" aria-expanded="${open}">
+    <div class="qr-q-head">
       <span class="qr-q-name">Quarterly review covering ${escapeHtml(qrQuarter(it).label)}</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
-      <span class="qr-q-due ${d.overdue ? 'late' : ''}">${closed ? '' : escapeHtml(d.text)}</span><span class="qr-chev"></span>
-    </button>
-    ${open ? `<div class="qg">
+      <span class="qr-q-due ${d.overdue ? 'late' : ''}">${closed ? '' : escapeHtml(d.text)}</span>
+    </div>
+    <div class="qg">
       <div class="qg-row qg-head"><span>Report</span><span>Jenn’s data</span><span>Frank ran it</span><span>Jenn reviewed</span></div>
       ${rows.map((x) => qrRowHtml(it, x, qrOpenStep[it.id])).join('')}</div>
       ${qrFilesItem(it) ? '' : `<div class="qr-body">${qrDataHtml(it, data)}${data.signs.map((s) => qrSignHtml(it, s)).join('')}</div>`}
       <div class="qr-finish">
-        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : ready ? 'Every box is signed.' : got < data.checks.length ? `Jenn’s data: ${got} of ${data.checks.length} in.` : 'Click a report to see what to check or add a comment.'}</span>
+        <span>${closed ? `Closed by ${escapeHtml(personName(it.completedBy))}` : ready ? 'Every box is signed.' : got < data.checks.length ? `Jenn’s data: ${got} of ${data.checks.length} in.` : 'Open Details to see what to check or add a comment.'}</span>
         <button type="button" class="btn btn-ghost btn-small qr-print" data-id="${id}">Print record</button>
         ${closed || !ME ? '' : `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${id}" ${ready ? '' : 'disabled'}>Finish review</button>`}
-      </div>` : ''}
+      </div>
   </div>`;
 }
 
 function qrWire(wrap) {
   const on = (sel, ev, fn) => wrap.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
   const refocus = (sel) => { const el = document.querySelector(sel); if (el) el.focus({ preventScroll: true }); };
-  on('.qr-q-head', 'click', (el) => {
-    qrOpenQuarter[el.dataset.id] = el.getAttribute('aria-expanded') !== 'true';
-    renderHome(); refocus(`.qr-q-head[data-id="${el.dataset.id}"]`);
-  });
   on('.qr-step-head[data-step]', 'click', (el) => {
     qrOpenStep[el.dataset.id] = el.getAttribute('aria-expanded') === 'true' ? '' : el.dataset.step;
     renderHome(); refocus(`.qr-step-head[data-id="${el.dataset.id}"][data-step="${el.dataset.step}"]`);
@@ -194,7 +188,7 @@ function qrWire(wrap) {
   on('.qr-close', 'click', async (el) => {
     const it = allItems.find((x) => x.id === el.dataset.id);
     if (await askConfirm(`Finish the review covering ${qrQuarter(it).label}? The sign-offs are locked after this.`, { okLabel: 'Finish' })) {
-      delete qrOpenStep[it.id]; delete qrOpenQuarter[it.id];
+      delete qrOpenStep[it.id];
       saveStep(el, { finishReview: true }, `The review covering ${qrQuarter(it).label} is finished.`);
     }
   });
@@ -403,7 +397,7 @@ function pdHtml(key, list, open) {
   const todo = list.filter((it) => !isClosed(it));
   const done = list.filter(isClosed);
   const rows = (items) => (items.some((it) => !qrIsReview(it)) ? anListHtml(items.filter((it) => !qrIsReview(it))) : '')
-    + items.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('');
+    + items.filter(qrIsReview).map((it) => qrQuarterHtml(it)).join('');
   const group = (label, items) => (items.length ? `<h3 class="hv-h">${label}</h3>${rows(items)}` : '');
   const soon = todo.find((it) => !dueBits(it).overdue);
   const next = soon ? `Next due ${dueBits(soon).text.replace(/^Due (?=[A-Z])/, '')}` : '';

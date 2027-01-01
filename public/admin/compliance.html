@@ -180,6 +180,7 @@
   .qr-bar { height: 4px; background: var(--border); } .qr-bar i { display: block; height: 100%; background: var(--green); }
   .qr-step { border-bottom: 1px solid var(--border); }
   .qr-step.open { background: var(--sky-bg); }
+  div.qr-q-head { cursor: default; }
   .qr-step-head { padding: var(--sp-3) var(--sp-4); }
   .qr-mark { width: 22px; height: 22px; flex: none; border: 2px solid var(--border-strong); border-radius: 6px; background: var(--panel); color: #fff; font-size: 14px; line-height: 18px; text-align: center; }
   .done .qr-mark { background: var(--green); border-color: var(--green); }
@@ -193,7 +194,7 @@
   .qg-row > :not(:first-child) { display: flex; align-items: center; justify-content: center; text-align: center; border-left: 1px solid var(--border); }
   .qg-head { background: var(--bg, #f5f7fb); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); } .qg-head > span { padding: 8px var(--sp-2); } .qg-head > :first-child { padding-left: var(--sp-4); }
   .qg-item { border-bottom: 1px solid var(--border); } .qg-item.final { border-top: 2px solid var(--border-strong); }
-  .qg .qg-name { width: 100%; justify-content: flex-start; gap: var(--sp-2); font-weight: 600; } .qg-name .qr-chev { margin-left: 4px; }
+  .qg .qg-name { width: 100%; justify-content: flex-start; gap: var(--sp-2); font-weight: 600; } .qg-link { font-weight: 400; font-size: var(--fs-sm); color: var(--muted); text-decoration: underline; white-space: nowrap; }
   .qg-d { font-size: var(--fs-sm); color: var(--muted); } .qg-d.in { color: var(--green); font-weight: 600; }
   .qg-c { gap: 6px; cursor: pointer; } .qg-c input { width: 20px; height: 20px; margin: 0; accent-color: var(--green); } .qg-c em { font-style: normal; font-size: var(--fs-sm); color: var(--muted); }
   .qg-c.off { cursor: default; } .qg-c.now { background: #e6f3fc; } .qg-ok { color: var(--green); font-size: 20px; line-height: 1; }
@@ -705,7 +706,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
-<script src="/admin/quarterly.js?v=20261231-23"></script>
+<script src="/admin/quarterly.js?v=20261231-24"></script>
 <script>
   initShell('compliance');
 
