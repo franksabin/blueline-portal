@@ -364,7 +364,7 @@ async function anTick(box) {
 // ---------- The page ----------
 // One dropdown per quarter work is DUE in, and one for year-end (December).
 // Inside each, the work is grouped by who is responsible. Optional items
-// are labeled and counted separately. Overdue work moves into the first
+// are labeled. Overdue work moves into the first
 // open period.
 let pdOpen = {}; let pdDone = {};
 const PD_MONTHS = { 1: 'January to March', 2: 'April to June', 3: 'July to September', 4: 'October and November', 5: 'in December' };
@@ -373,7 +373,9 @@ function pdOf(it) { // "2027-1" ... "2027-4", "2027-5" for year-end
   const [y, m] = String(it.dueDate || '').split('-').map(Number);
   return !y || !m ? '' : `${y}-${m === 12 ? 5 : Math.ceil(m / 3)}`;
 }
-const pdName = (key) => { const [y, n] = key.split('-'); return n === '5' ? `Year-end ${y}` : `Q${n} ${y}`; };
+// "Due January to March 2027", "Covering Q4 2026": Q only ever means the quarter covered.
+const pdName = (key) => { const [y, n] = key.split('-'); return `Due ${PD_MONTHS[n]} ${y}`; };
+const pdCovers = (key) => { const [y, n] = key.split('-').map(Number); return n === 5 ? 'Year-end' : `Covering Q${n === 1 ? 4 : n - 1} ${n === 1 ? y - 1 : y}`; };
 const pdSort = (a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || String(a.item).localeCompare(String(b.item));
 
 function anWho(it) {
@@ -389,14 +391,12 @@ function pdHtml(key, list, open) {
   const rows = (items) => items.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('')
     + (items.some((it) => !qrIsReview(it)) ? anListHtml(items.filter((it) => !qrIsReview(it))) : '');
   const group = (label, items) => (items.length ? `<h3 class="hv-h">${label}</h3>${rows(items)}` : '');
-  const req = todo.filter((it) => it.requirement === 'Required').length;
-  const counts = [req ? `${req} required` : '', todo.length - req ? `${todo.length - req} optional` : ''].filter(Boolean).join(', ');
   const soon = todo.find((it) => !dueBits(it).overdue);
-  const next = soon ? `, next due ${dueBits(soon).text.replace(/^Due (?=[A-Z])/, '')}` : '';
+  const next = soon ? `Next due ${dueBits(soon).text.replace(/^Due (?=[A-Z])/, '')}` : '';
   return `<div class="pd">
     <button type="button" class="pd-head" data-pd="${key}" aria-expanded="${open}">
-      <span class="pd-name">${pdName(key)}</span><span class="pd-sub">Due ${PD_MONTHS[key.split('-')[1]]}</span>
-      <span class="pd-due">${todo.length ? `${counts}${escapeHtml(next)}` : 'All done'}</span><span class="qr-chev"></span></button>
+      <span class="pd-name">${pdName(key)}</span><span class="pd-sub">${pdCovers(key)}</span>
+      <span class="pd-due">${todo.length ? escapeHtml(next) : 'All done'}</span><span class="qr-chev"></span></button>
     ${open ? `<div class="pd-body">
       ${owners.map((o) => group(shortName(o), todo.filter((it) => !both(it) && turnOf(it) === o))).join('')}
       ${group('Frank and Jenn together', todo.filter(both))}
