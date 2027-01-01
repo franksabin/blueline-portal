@@ -4885,7 +4885,7 @@ const REVIEW_DATA = ['dataAttest', 'dataStaff', 'dataTrades', 'dataFees', 'dataM
 const REVIEW_REPORTS = ['trades', 'staff', 'fees', 'messages', 'marketing'];
 const REVIEW_STEPS = {
   files: '',
-  ...Object.fromEntries(REVIEW_DATA.map((k) => [k, 'Jennifer'])),
+  ...Object.fromEntries(REVIEW_DATA.map((k) => [k, ''])), // whoever has the checklist that quarter
   ...Object.fromEntries(REVIEW_REPORTS.flatMap((r) => [[`${r}Run`, 'Frank'], [`${r}Jenn`, 'Jennifer'], [`${r}Final`, 'Frank']])),
   ownSent: 'Frank', frankOwn: 'Jennifer',
 };

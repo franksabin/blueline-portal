@@ -36,15 +36,18 @@ const qrData = (q4) => [
   { key: 'dataMessages', label: 'Email and texts: keyword search results', folder: 'Email Review' },
   { key: 'dataWeb', label: 'Website backup: dated copy of the live site', folder: 'Marketing Materials Review' },
   { key: 'dataChanges', label: 'Changes: staff list, complaints and incidents, or none', folder: '', also: ['Employee List', 'Complaint File', 'Annual Cyber and Tech Review'] },
-].map((d) => ({ ...d, who: 'Jennifer' }));
+];
 function qrSteps(it) {
   const q4 = qrQuarter(it).q === 4;
+  // Usually Jenn's. Either can move a quarter's checklist to the other.
+  const keeper = (qrFilesItem(it) || {}).owner === 'Frank' ? 'Frank' : 'Jennifer';
+  const data = qrData(q4).map((d) => ({ ...d, who: keeper }));
   const report = (id, title, folder, list) => ({ id, title, folder, line: 'Check:', list, signs: [
     { key: `${id}Run`, who: 'Frank', label: 'Ran the report' },
     { key: `${id}Jenn`, who: 'Jennifer', label: 'Reviewed it', needs: [`${id}Run`] },
     { key: `${id}Final`, who: 'Frank', label: 'Gave final approval', needs: [`${id}Jenn`] }] });
   return [
-    { id: 'files', title: 'Data from Jenn', files: true, checks: qrData(q4), signs: [{ key: 'files', who: 'Jennifer', label: 'Sent everything to Frank', needs: qrData(q4).map((d) => d.key), wait: 'After every line is checked' }] },
+    { id: 'files', title: `Data from ${shortName(keeper)}`, files: true, checks: data, signs: [{ key: 'files', who: keeper, label: keeper === 'Frank' ? 'Has everything in the folders' : 'Sent everything to Frank', needs: data.map((d) => d.key), wait: 'After every line is checked' }] },
     report('trades', 'Client trades report', 'Trade Review', [
       'Execution prices and costs, allocation of aggregated trades, and trade errors',
       'Front-running or preferential treatment',
@@ -174,7 +177,7 @@ function qrLineHtml(it, step) {
       ${sent ? `${qrHistory(it, { ...step, signs: step.signs.slice(0, 1) })}${qrSignHtml(it, step.signs[1])}${mine ? `<div class="qr-acts"><button type="button" class="btn btn-ghost btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="frankOwn" data-act="back">Send back to Frank</button></div>` : ''}` : ''}
       ${!sent && ME === 'Frank' ? `<div class="qr-acts"><button type="button" class="btn btn-primary btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="ownSent" data-act="send" ${qrReady(it, step.signs[0]) ? '' : 'disabled'}>Send to Jenn for final sign-off</button></div>` : ''}
       ${sent && !done && ME === 'Frank' ? `<div class="qr-acts"><button type="button" class="btn btn-ghost btn-small qr-go" data-id="${escapeHtml(it.id)}" data-key="ownSent" data-act="undo">Take it back</button></div>` : ''}
-      <div class="qr-acts">${qrActs(it)}${last && ME && !qrSigned(it, 'files') ? '<span>Jenn still has to check “sent everything to Frank.”</span>' : last && ME ? `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${escapeHtml(it.id)}">Finish review</button>` : ''}</div>`}
+      <div class="qr-acts">${qrActs(it)}${last && ME && !qrSigned(it, 'files') ? '<span>The quarterly data checklist still has to be finished.</span>' : last && ME ? `<button type="button" class="btn btn-primary btn-small qr-close" data-id="${escapeHtml(it.id)}">Finish review</button>` : ''}</div>`}
     </div>` : ''}
   </section>`;
 }
@@ -383,7 +386,7 @@ function anStepHtml(it, open) {
       <span class="qr-mark">${done ? '&check;' : ''}</span><span class="qr-title" title="${escapeHtml(it.item).replace(/"/g, '&quot;')}">${escapeHtml(shortItem(it.item, it.dueDate))}${it.requirement === 'Required' ? '' : ' <span class="an-code">(optional)</span>'}${review && !done ? ` <span class="an-code">${got} of ${data.checks.length}</span>` : ''}</span>
       <span class="qr-state ${d.overdue ? 'late' : ''}">${done ? 'Done' : `${escapeHtml(d.text)} · ${escapeHtml(anWho(it))}`}</span><span class="qr-chev"></span>
     </button>
-    ${open ? `<div class="qr-body">${review ? `${qrDataHtml(review, data)}${data.signs.map((s) => qrSignHtml(review, s)).join('')}` : `${anWhatHtml(it.whatToDo)}${links ? `<p>${links}</p>` : ''}
+    ${open ? `<div class="qr-body">${review ? `${qrDataHtml(review, data)}${data.signs.map((s) => qrSignHtml(review, s)).join('')}${!done && ME ? `<div class="qr-acts"><button type="button" class="btn btn-ghost btn-small an-move" data-id="${id}">Move to ${it.owner === 'Frank' ? 'Jenn' : 'Frank'}</button></div>` : ''}` : `${anWhatHtml(it.whatToDo)}${links ? `<p>${links}</p>` : ''}
       ${it.reviewerRequired && (!done || it.singleSignoff) ? anSendHtml(it) : `${anSignHtml(it, 'owner')}${it.reviewerRequired ? anSignHtml(it, 'reviewer') : ''}`}`}
       <button type="button" class="cmp-back an-details" data-id="${id}">Details and notes</button></div>` : ''}
   </section>`;
@@ -399,6 +402,11 @@ function anWire(wrap) {
   on('.an-details', 'click', (el) => openDrawerEdit(el.dataset.id));
   on('.qr-sign input[data-role]', 'change', anTick);
   on('.an-go', 'click', anGo);
+  on('.an-move', 'click', async (btn) => {
+    const it = allItems.find((x) => x.id === btn.dataset.id);
+    const to = it.owner === 'Frank' ? 'Jennifer' : 'Frank';
+    await saveStep(btn, { owner: to, assignTo: to }, `Moved to ${shortName(to)}. Only this quarter changes.`);
+  });
 }
 async function anTick(box) {
   const it = allItems.find((x) => x.id === box.dataset.id);
