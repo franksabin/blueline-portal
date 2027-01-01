@@ -4272,7 +4272,7 @@ const COMPLIANCE_FOLDER_BASE = 'https://bluelineadvisors.sharepoint.com/sites/Bl
 // the folder for items that have none; the stored value can be edited freely.
 const COMPLIANCE_FOLDER_RULES = [
   [/adopt and distribute|compliance manual/i, ['Compliance Manual and Policies']],
-  [/quarterly compliance review/i, ['Annual Review', 'Calendar', 'Trade Review', '13H', 'Employee Trading', 'Billing', 'Email Review']],
+  [/quarterly compliance review/i, ['Annual Review', 'Trade Review', '13H', 'Employee Trading', 'Billing', 'Email Review']],
   [/year-end review memo/i, ['Annual Review', 'Business Continuity Plan']],
   [/year-end review/i, ['Annual Review', 'Business Continuity Plan', 'Reg S-ID', 'Marketing Materials Review', 'Retirement Plans']],
   [/operations review/i, ['Books and Records', 'Securities Pricing']],

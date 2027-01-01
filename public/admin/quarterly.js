@@ -31,12 +31,12 @@ const QR_REPORTS = ['trades', 'staff', 'fees', 'messages', 'marketing'];
 const qrData = (q4) => [
   { key: 'dataAttest', label: q4 ? 'Attestations: every quarterly and annual reply received and saved' : 'Attestations: quarterly email sent within five business days after quarter-end, every reply received and saved', folder: 'Employee Attestation' },
   { key: 'dataStaff', label: 'Staff trades: Tamarac export for each access person, statements for any account not covered, and preclearance requests', folder: 'Employee Trading' },
-  { key: 'dataTrades', label: 'Client trades: Schwab and Betterment blotters and the trade error file', folder: 'Trade Review' },
+  { key: 'dataTrades', label: 'Client trades: Schwab and Betterment blotters and the trade error file', folder: 'Trade Review', also: ['Trade Error'] },
   { key: 'dataFees', label: 'Client fees: billing file, sampled agreements and custodian fee debits', folder: 'Billing' },
   { key: 'dataMessages', label: 'Email and texts: keyword search results', folder: 'Email Review' },
   { key: 'dataMarketing', label: 'Marketing: website changes, posts, emails and presentations used this quarter, with approvals', folder: 'Marketing Materials Review' },
   { key: 'dataWeb', label: 'Website backup: dated copy of the live site', folder: 'Marketing Materials Review' },
-  { key: 'dataChanges', label: 'Changes: staff list, complaints and incidents, or none', folder: '' },
+  { key: 'dataChanges', label: 'Changes: staff list, complaints and incidents, or none', folder: '', also: ['Employee List', 'Complaint File', 'Annual Cyber and Tech Review'] },
 ].map((d) => ({ ...d, who: 'Jennifer' }));
 function qrSteps(it) {
   const q4 = qrQuarter(it).q === 4;
@@ -82,13 +82,16 @@ const QR_FEEDS = { trades: ['dataTrades'], staff: ['dataStaff', 'dataAttest', 'd
 const qrReady = (it, s) => (s.needs || []).every((k) => qrSigned(it, k));
 const qrDone = (it, step) => step.signs.every((s) => qrSigned(it, s.key));
 
-function qrFolder(it, step) {
+const QR_NO_QUARTER = ['Marketing Materials Review', 'Trade Error', 'Employee List', 'Complaint File', 'Annual Cyber and Tech Review'];
+// Links for a data line. With more than one folder, each link is named.
+const qrFolders = (it, c) => (c.also ? [c.folder, ...c.also].filter(Boolean).map((f) => qrFolder(it, { folder: f }, f)).join('') : qrFolder(it, c));
+function qrFolder(it, step, text) {
   if (!step.folder || !folderBase) return '';
   const { q, year } = qrQuarter(it);
   const due = String(it.dueDate).slice(0, 4);
   const listed = String(it.folder || '').split(';').map((p) => p.trim()).find((p) => p.split('/').includes(step.folder));
-  const path = listed || `_${due}/${step.folder}${step.folder === 'Marketing Materials Review' ? '' : `/${year} Q${q}`}`;
-  return `<a class="qr-folder" href="${escapeHtml(folderBase + path.split('/').map(encodeURIComponent).join('/'))}" target="_blank" rel="noopener">Open folder</a>`;
+  const path = listed || `_${due}/${step.folder}${QR_NO_QUARTER.includes(step.folder) ? '' : `/${year} Q${q}`}`;
+  return `<a class="qr-folder" href="${escapeHtml(folderBase + path.split('/').map(encodeURIComponent).join('/'))}" target="_blank" rel="noopener">${escapeHtml(text || 'Open folder')}</a>`;
 }
 
 function qrSignHtml(it, s) {
@@ -109,7 +112,7 @@ function qrCheckHtml(it, c) {
   const sig = qrSigned(it, c.key);
   const off = isClosed(it) || ME !== c.who || !!qrSigned(it, 'files');
   return `<div class="qr-line ${sig ? 'on' : ''}"><label><input type="checkbox" data-id="${escapeHtml(it.id)}" data-key="${c.key}" ${sig ? 'checked' : ''} ${off ? 'disabled' : ''} />
-    <span>${escapeHtml(c.label)}</span></label>${sig ? `<em>${escapeHtml(fmtDay(sig.on))}</em>` : qrFolder(it, c)}</div>`;
+    <span>${escapeHtml(c.label)}</span></label>${sig ? `<em>${escapeHtml(fmtDay(sig.on))}</em>` : `<span class="qr-links">${qrFolders(it, c)}</span>`}</div>`;
 }
 const qrDataHtml = (it, step) => `<div class="qr-lines">${step.checks.map((c) => qrCheckHtml(it, c)).join('')}</div>`;
 
