@@ -694,7 +694,7 @@
 </aside>
 
 <script src="/admin/shared.js?v=20261230-1"></script>
-<script src="/admin/quarterly.js?v=20261231-17"></script>
+<script src="/admin/quarterly.js?v=20261231-18"></script>
 <script>
   initShell('compliance');
 
@@ -780,15 +780,14 @@
     [/^(Quarterly compliance review|Form 13F filing) (\(Q[1-4][^)]*\)).*/i, '$1 $2'],
     [/^(Annual cybersecurity review|Annual operations review|Client portfolio exception review|Quarterly client portfolio update) \([^)]*\)$/i, '$1'],
   ];
-  // "Q" on this page always means when work is due, so the period an item covers
-  // is written out: "(Q4 2026)" shows as "for Oct–Dec 2026".
-  const COVERS = ['', 'Jan–Mar', 'Apr–Jun', 'Jul–Sep', 'Oct–Dec'];
+  // Headings say when work is due; items say which quarter they cover:
+  // "(Q4 2026)" shows as "covering Q4 2026".
   function shortItem(name, due) {
     const n = String(name || '');
     const rule = SHORT_NAMES.find(([re]) => re.test(n));
     const year = Number(String(due || '').slice(0, 4));
     return (rule ? n.replace(rule[0], rule[1]) : n).replace(/\s*\(Q([1-4])(?:\s+(\d{4}))?\)$/, (m, q, y) =>
-      ` for ${COVERS[q]}${y || year ? ` ${y || (q === '4' && !/-1[0-2]-/.test(due) ? year - 1 : year)}` : ''}`);
+      ` covering Q${q}${y || year ? ` ${y || (q === '4' && !/-1[0-2]-/.test(due) ? year - 1 : year)}` : ''}`);
   }
 
   // ---------- Whose turn ----------

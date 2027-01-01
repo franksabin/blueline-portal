@@ -17,7 +17,7 @@ function qrQuarter(it) {
   const named = String(it.item).match(/\bQ([1-4])(?:\s+(\d{4}))?/);
   const q = named ? Number(named[1]) : (Math.floor((m - 1) / 3) || 4);
   const year = named && named[2] ? Number(named[2]) : (q > Math.ceil(m / 3) || (q === 4 && m <= 3) ? y - 1 : y);
-  return { q, year, label: `Q${q} ${year}`, covers: `${COVERS[q]} ${year}` };
+  return { q, year, label: `Q${q} ${year}` };
 }
 
 function qrFilesItem(it) {
@@ -147,7 +147,7 @@ function qrQuarterHtml(it, current) {
   const sub = closed ? `Finished ${fmtDay(it.completedAt)}` : `${n} of ${steps.length} done`;
   return `<div class="qr-q ${closed ? 'closed' : ''}">
     <button type="button" class="qr-q-head" data-id="${id}" aria-expanded="${open}">
-      <span class="qr-q-name">Quarterly review for ${escapeHtml(qrQuarter(it).covers)}</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
+      <span class="qr-q-name">Quarterly review covering ${escapeHtml(qrQuarter(it).label)}</span><span class="qr-q-sub">${escapeHtml(sub)}</span>
       <span class="qr-q-due ${d.overdue ? 'late' : ''}">${closed ? '' : escapeHtml(d.text)}</span><span class="qr-chev"></span>
     </button>
     ${open ? `<div class="qr-bar"><i style="width:${Math.round((closed ? 1 : n / steps.length) * 100)}%"></i></div>
@@ -174,9 +174,9 @@ function qrWire(wrap) {
   on('.qr-body input[data-key]', 'change', qrTick);
   on('.qr-close', 'click', async (el) => {
     const it = allItems.find((x) => x.id === el.dataset.id);
-    if (await askConfirm(`Finish the review for ${qrQuarter(it).covers}? The sign-offs are locked after this.`, { okLabel: 'Finish' })) {
+    if (await askConfirm(`Finish the review covering ${qrQuarter(it).label}? The sign-offs are locked after this.`, { okLabel: 'Finish' })) {
       delete qrOpenStep[it.id]; delete qrOpenQuarter[it.id];
-      saveStep(el, { finishReview: true }, `The review for ${qrQuarter(it).covers} is finished.`);
+      saveStep(el, { finishReview: true }, `The review covering ${qrQuarter(it).label} is finished.`);
     }
   });
   on('.qr-print', 'click', (el) => qrPrint(allItems.find((x) => x.id === el.dataset.id)));
