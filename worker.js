@@ -4881,7 +4881,7 @@ async function handleAdminComplianceCreate(request, env, cors) {
 // report and sends it to Jenn; she reviews it and sends it back; Frank gives each
 // one final approval; and Jenn alone signs off last on whatever concerns Frank.
 // '' = either may sign. Mirrors public/admin/quarterly.js.
-const REVIEW_DATA = ['dataAttest', 'dataStaff', 'dataTrades', 'dataFees', 'dataMessages', 'dataMarketing', 'dataWeb', 'dataChanges'];
+const REVIEW_DATA = ['dataAttest', 'dataStaff', 'dataTrades', 'dataFees', 'dataMessages', 'dataWeb', 'dataChanges'];
 const REVIEW_REPORTS = ['trades', 'staff', 'fees', 'messages', 'marketing'];
 const REVIEW_STEPS = {
   files: '',

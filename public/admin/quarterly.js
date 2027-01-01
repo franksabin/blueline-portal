@@ -31,10 +31,9 @@ const QR_REPORTS = ['trades', 'staff', 'fees', 'messages', 'marketing'];
 const qrData = (q4) => [
   { key: 'dataAttest', label: q4 ? 'Attestations: every quarterly and annual reply received and saved' : 'Attestations: quarterly email sent within five business days after quarter-end, every reply received and saved', folder: 'Employee Attestation' },
   { key: 'dataStaff', label: 'Staff trades: Tamarac export for each access person, statements for any account not covered, and preclearance requests', folder: 'Employee Trading' },
-  { key: 'dataTrades', label: 'Client trades: Schwab and Betterment blotters and the trade error file', folder: 'Trade Review', also: ['Trade Error'] },
+  { key: 'dataTrades', label: 'Client trades: custodian trade blotters and the trade error file', folder: 'Trade Review', also: ['Trade Error'] },
   { key: 'dataFees', label: 'Client fees: billing file, sampled agreements and custodian fee debits', folder: 'Billing' },
   { key: 'dataMessages', label: 'Email and texts: keyword search results', folder: 'Email Review' },
-  { key: 'dataMarketing', label: 'Marketing: website changes, posts, emails and presentations used this quarter, with approvals', folder: 'Marketing Materials Review' },
   { key: 'dataWeb', label: 'Website backup: dated copy of the live site', folder: 'Marketing Materials Review' },
   { key: 'dataChanges', label: 'Changes: staff list, complaints and incidents, or none', folder: '', also: ['Employee List', 'Complaint File', 'Annual Cyber and Tech Review'] },
 ].map((d) => ({ ...d, who: 'Jennifer' }));
@@ -60,7 +59,7 @@ function qrSteps(it) {
       'A sample of fees recalculated against signed agreements: rates, valuation, household breakpoints and refunds on termination',
       'Fees match Form ADV, and consent or notice is on file for any fee change']),
     report('messages', 'Email and texts report', 'Email Review', ['Every keyword search hit reviewed, and the results saved']),
-    report('marketing', 'Marketing report', 'Marketing Materials Review', ['A sample was approved before use', 'Claims can be supported, and required disclosures are included']),
+    report('marketing', 'Marketing report', 'Marketing Materials Review', ['Website changes, posts, emails and presentations used this quarter: a sample was approved before use', 'Claims can be supported, and required disclosures are included']),
     { id: 'frankOwn', title: 'Sign-off on Frank’s reports and items', signs: [{ key: 'frankOwn', who: 'Jennifer', label: 'Signed off on Frank’s reports and items', needs: QR_REPORTS.map((r) => `${r}Final`), wait: 'After Frank approves all five' }],
       line: 'Review Frank’s items in the five reports and note any exceptions:',
       list: ['Client trades Frank placed or directed', 'Frank’s personal trades and preclearance', 'Frank’s attestation replies, including gifts and outside activities', 'Frank’s email and texts'] },
@@ -76,7 +75,7 @@ function qrSigned(it, key) {
   return (it.reviewChecks || {})[key] || null;
 }
 // The data lines each report is built from.
-const QR_FEEDS = { trades: ['dataTrades'], staff: ['dataStaff', 'dataAttest', 'dataChanges'], fees: ['dataFees'], messages: ['dataMessages'], marketing: ['dataMarketing', 'dataWeb'] };
+const QR_FEEDS = { trades: ['dataTrades'], staff: ['dataStaff', 'dataAttest', 'dataChanges'], fees: ['dataFees'], messages: ['dataMessages'], marketing: [] };
 const qrReady = (it, s) => (s.needs || []).every((k) => qrSigned(it, k));
 const qrDone = (it, step) => step.signs.every((s) => qrSigned(it, s.key));
 
@@ -154,7 +153,7 @@ function qrLineHtml(it, step) {
   const d = dueBits(it);
   const report = QR_REPORTS.includes(step.id);
   const who = !report ? (qrReady(it, step.signs[0]) ? 'Ready for Jenn' : 'After Frank’s approvals')
-    : { run: QR_FEEDS[step.id].every((k) => qrSigned(it, k)) ? 'Data is in, ready to run' : 'Waiting for data', review: 'From Frank, to review', final: 'Back from Jenn, to approve' }[qrStage(it, step.id)];
+    : { run: !QR_FEEDS[step.id].length ? 'Ready to run' : QR_FEEDS[step.id].every((k) => qrSigned(it, k)) ? 'Data is in, ready to run' : 'Waiting for data', review: 'From Frank, to review', final: 'Back from Jenn, to approve' }[qrStage(it, step.id)];
   const last = step.id === 'frankOwn' && done;
   const mine = !report && !done && ME === 'Jennifer' && qrReady(it, step.signs[0]);
   return `<section class="qr-step ${done ? 'done' : ''} ${open ? 'open' : ''}">
