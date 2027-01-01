@@ -363,7 +363,7 @@ async function anTick(box) {
 
 // ---------- The page ----------
 // One dropdown per quarter work is DUE in, and one for year-end (December).
-// Inside each, the work is grouped by who is responsible. Optional items
+// Inside each, the work is grouped by its owner. Optional items
 // are labeled. Overdue work moves into the first
 // open period.
 let pdOpen = {}; let pdDone = {};
@@ -387,9 +387,8 @@ function anWho(it) {
 function pdHtml(key, list, open) {
   const todo = list.filter((it) => !isClosed(it));
   const done = list.filter(isClosed);
-  const both = (it) => qrIsReview(it) || it.reviewerRequired;
-  const rows = (items) => items.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('')
-    + (items.some((it) => !qrIsReview(it)) ? anListHtml(items.filter((it) => !qrIsReview(it))) : '');
+  const rows = (items) => (items.some((it) => !qrIsReview(it)) ? anListHtml(items.filter((it) => !qrIsReview(it))) : '')
+    + items.filter(qrIsReview).map((it) => qrQuarterHtml(it, '')).join('');
   const group = (label, items) => (items.length ? `<h3 class="hv-h">${label}</h3>${rows(items)}` : '');
   const soon = todo.find((it) => !dueBits(it).overdue);
   const next = soon ? `Next due ${dueBits(soon).text.replace(/^Due (?=[A-Z])/, '')}` : '';
@@ -398,8 +397,8 @@ function pdHtml(key, list, open) {
       <span class="pd-name">${pdName(key)}</span><span class="pd-sub">${pdCovers(key)}</span>
       <span class="pd-due">${todo.length ? escapeHtml(next) : 'All done'}</span><span class="qr-chev"></span></button>
     ${open ? `<div class="pd-body">
-      ${owners.map((o) => group(shortName(o), todo.filter((it) => !both(it) && turnOf(it) === o))).join('')}
-      ${group('Frank and Jenn together', todo.filter(both))}
+      ${owners.map((o) => group(shortName(o), todo.filter((it) => it.owner === o))).join('')}
+      ${group('Other', todo.filter((it) => !owners.includes(it.owner)))}
       ${done.length ? `<button type="button" class="cmp-back hv-more pd-done" data-pd="${key}">${pdDone[key] ? 'Hide' : 'Show'} ${done.length} done</button>${pdDone[key] ? `<div style="margin-top:8px;">${rows(done)}</div>` : ''}` : ''}
     </div>` : ''}
   </div>`;
